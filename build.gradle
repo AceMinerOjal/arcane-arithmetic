@@ -1,8 +1,4 @@
 plugins {
     id 'base'
-}
-
-allprojects {
-    group = 'calc'
-    version = '0.1.0'
+    id 'com.android.application' version '9.4.1' apply false
 }
