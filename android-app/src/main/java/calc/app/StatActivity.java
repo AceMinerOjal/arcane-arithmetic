@@ -122,6 +122,26 @@ public class StatActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
         setContentView(root);
+
+        int t = settings.loadStatType();
+        if (t >= 0 && t < TYPES.length) {
+            type.setSelection(t);
+        }
+        xInput.setText(settings.loadStatX());
+        yInput.setText(settings.loadStatY());
+        freqInput.setText(settings.loadStatFreq());
+        predictInput.setText(settings.loadStatPredict());
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (settings == null) {
+            return;
+        }
+        settings.persistStat(type.getSelectedItemPosition(),
+                xInput.getText().toString(), yInput.getText().toString(),
+                freqInput.getText().toString(), predictInput.getText().toString());
     }
 
     private void compute() {

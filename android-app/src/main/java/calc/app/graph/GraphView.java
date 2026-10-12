@@ -36,6 +36,7 @@ public class GraphView extends View {
     private final List<Cache> cache = new ArrayList<>();
 
     private boolean gridOn = true;
+    private boolean windowLocked;
     private boolean traceOn;
     private boolean boxZoomArmed;
     private float touchX;
@@ -88,6 +89,17 @@ public class GraphView extends View {
         return window;
     }
 
+    /** Restores a saved viewport (M8 persistence). */
+    public void setWindow(GraphWindow w) {
+        if (w == null) {
+            return;
+        }
+        window.set(w.xMin, w.xMax, w.yMin, w.yMax);
+        windowLocked = true;
+        sample();
+        invalidate();
+    }
+
     public void setSeries(List<GraphSeries> s) {
         this.series = s == null ? new ArrayList<>() : s;
         sample();
@@ -117,6 +129,7 @@ public class GraphView extends View {
 
     public void reset() {
         window.standard();
+        windowLocked = false;
         window.fitAspect(getWidth(), getHeight());
         sample();
         invalidate();
@@ -138,7 +151,9 @@ public class GraphView extends View {
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
         if (oldw == 0 && oldh == 0) {
-            window.fitAspect(w, h);
+            if (!windowLocked) {
+                window.fitAspect(w, h);
+            }
         }
         sample();
     }

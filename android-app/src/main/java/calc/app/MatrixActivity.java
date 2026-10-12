@@ -25,6 +25,7 @@ import calc.engine.Rational;
  */
 public class MatrixActivity extends Activity {
 
+    private AppSettings settings;
     private Spinner size;
     private LinearLayout gridHost;
     private EditText[][] a;
@@ -36,6 +37,7 @@ public class MatrixActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        settings = new AppSettings(this);
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -54,12 +56,6 @@ public class MatrixActivity extends Activity {
                 android.R.layout.simple_spinner_dropdown_item, new String[] {"2x2", "3x3", "4x4"});
         sa.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         size.setAdapter(sa);
-        size.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) {
-                rebuild(pos + 2);
-            }
-            @Override public void onNothingSelected(AdapterView<?> p) { }
-        });
         root.addView(label("Size"));
         root.addView(size);
 
@@ -107,7 +103,57 @@ public class MatrixActivity extends Activity {
         root.addView(results);
 
         setContentView(root);
-        rebuild(2);
+
+        int dim = settings.loadMatrixN();
+        if (dim < 2 || dim > 4) {
+            dim = 2;
+        }
+        // setSelection() posts an async onItemSelected; attach the listener only
+        // after that pending notify has been flushed so it cannot rebuild after
+        // the restore-fill below.
+        size.setSelection(dim - 2);
+        rebuild(dim);
+        fill(a, settings.loadMatrixA());
+        fill(b, settings.loadMatrixB());
+        size.post(() -> size.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) {
+                if (pos + 2 != n) {
+                    rebuild(pos + 2);
+                }
+            }
+            @Override public void onNothingSelected(AdapterView<?> p) { }
+        }));
+    }
+
+    private static void fill(EditText[][] g, String[][] src) {
+        if (src == null) {
+            return;
+        }
+        for (int i = 0; i < g.length && i < src.length; i++) {
+            for (int j = 0; j < g[i].length && j < src[i].length; j++) {
+                if (src[i][j] != null && !src[i][j].isEmpty()) {
+                    g[i][j].setText(src[i][j]);
+                }
+            }
+        }
+    }
+
+    private static String[][] cells(EditText[][] g) {
+        String[][] out = new String[g.length][g.length];
+        for (int i = 0; i < g.length; i++) {
+            for (int j = 0; j < g.length; j++) {
+                out[i][j] = g[i][j].getText().toString();
+            }
+        }
+        return out;
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (settings != null && a != null && b != null) {
+            settings.persistMatrix(n, cells(a), cells(b));
+        }
     }
 
     private void rebuild(int dim) {

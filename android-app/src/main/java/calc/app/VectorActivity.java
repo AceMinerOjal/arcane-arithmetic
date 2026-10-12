@@ -23,6 +23,7 @@ public class VectorActivity extends Activity {
 
     private static final String[] DIMS = {"2D", "3D"};
 
+    private AppSettings settings;
     private Spinner dim;
     private final EditText[][] vec = new EditText[2][3];
     private TextView results;
@@ -30,6 +31,7 @@ public class VectorActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        settings = new AppSettings(this);
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -101,6 +103,34 @@ public class VectorActivity extends Activity {
         root.addView(results);
 
         setContentView(root);
+
+        int d = settings.loadVectorDim();
+        dim.setSelection(d == 3 ? 1 : 0);
+        String[][] saved = settings.loadVector();
+        if (saved != null) {
+            for (int i = 0; i < 2 && i < saved.length; i++) {
+                for (int j = 0; j < 3 && j < saved[i].length; j++) {
+                    if (saved[i][j] != null && !saved[i][j].isEmpty()) {
+                        vec[i][j].setText(saved[i][j]);
+                    }
+                }
+            }
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (settings == null) {
+            return;
+        }
+        String[][] cells = new String[2][3];
+        for (int i = 0; i < 2; i++) {
+            for (int j = 0; j < 3; j++) {
+                cells[i][j] = vec[i][j].getText().toString();
+            }
+        }
+        settings.persistVector(dim.getSelectedItemPosition() == 0 ? 2 : 3, cells);
     }
 
     private void guard(java.util.function.Supplier<String> f) {

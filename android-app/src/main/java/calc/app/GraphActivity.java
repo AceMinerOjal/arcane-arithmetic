@@ -132,7 +132,18 @@ public class GraphActivity extends Activity {
                 addPlotRow(seed);
             }
         } else {
-            addPlotRow("x^2-3sin(x)");
+            List<String> saved = settings.loadGraphExprs();
+            if (!saved.isEmpty()) {
+                for (Slider s : settings.loadGraphSliders()) {
+                    addSliderRow(s);
+                }
+                for (String s : saved) {
+                    addPlotRow(s);
+                }
+                graphView.setWindow(settings.loadGraphWindow());
+            } else {
+                addPlotRow("x^2-3sin(x)");
+            }
         }
     }
 
@@ -140,6 +151,16 @@ public class GraphActivity extends Activity {
         int id = getResources().getIdentifier("status_bar_height", "dimen", "android");
         int top = id > 0 ? getResources().getDimensionPixelSize(id) : dp(24);
         root.setPadding(0, top, 0, 0);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        List<String> exprs = new ArrayList<>();
+        for (PlotRow row : plots) {
+            exprs.add(row.input.getText().toString());
+        }
+        settings.persistGraph(exprs, sliders, graphView.window());
     }
 
     private View toolbar() {
