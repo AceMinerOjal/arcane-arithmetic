@@ -44,6 +44,9 @@ public final class Lexer {
                     if (Character.isDigit(c)
                             || (c == '.' && i + 1 < src.length() && Character.isDigit(src.charAt(i + 1)))) {
                         out.add(readNumber());
+                    } else if ((c == 'P' || c == 'C')
+                            && !(i + 1 < src.length() && Character.isLetter(src.charAt(i + 1)))) {
+                        out.add(Token.operator(String.valueOf(c), i++));
                     } else if (Character.isLetter(c)) {
                         out.add(readIdent());
                     } else {

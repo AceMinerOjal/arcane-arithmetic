@@ -1,13 +1,17 @@
 package calc.engine;
 
+import java.math.BigInteger;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Registry of all functions (guide section 2.4 + Appendix A). Data-driven:
  * adding a function touches nothing else. "pi" and "e" are constants resolved
- * by the environment, not functions.
+ * by the environment, not functions. Special forms (sum, prod, integral, deriv,
+ * solve) are listed here so the parser builds a {@link calc.engine.ast.Call},
+ * but they are evaluated lazily by {@link SpecialForms}.
  */
 public final class Functions {
 
@@ -19,11 +23,21 @@ public final class Functions {
     public record Def(int min, int max, Impl impl) {}
 
     private static final Map<String, Def> DEFS = new HashMap<>();
+    private static final Set<String> SPECIAL = Set.of("sum", "prod", "integral", "deriv", "solve");
 
     private Functions() {}
 
     public static boolean isFunction(String name) {
         return DEFS.containsKey(norm(name));
+    }
+
+    public static boolean isSpecial(String name) {
+        return SPECIAL.contains(norm(name));
+    }
+
+    public static boolean acceptsZero(String name) {
+        Def def = DEFS.get(norm(name));
+        return def != null && def.min() == 0;
     }
 
     public static Number apply(String name, Number[] args, Environment env) {
@@ -58,6 +72,39 @@ public final class Functions {
 
     private static double d(Number n) {
         return n.toDecimal();
+    }
+
+    private static BigInteger integer(Number n) {
+        if (n instanceof Rational r && r.isInteger()) {
+            return r.numerator();
+        }
+        double v = n.toDecimal();
+        if (v != Math.floor(v) || Double.isInfinite(v)) {
+            throw new CalcException(CalcException.Kind.ARGUMENT, "Argument ERROR");
+        }
+        return BigInteger.valueOf((long) v);
+    }
+
+    private static long intArg(Number n) {
+        BigInteger b = integer(n);
+        if (b.bitLength() > 62) {
+            throw new CalcException(CalcException.Kind.RANGE, "Range ERROR");
+        }
+        return b.longValueExact();
+    }
+
+    private static BigInteger factorialBI(BigInteger n) {
+        if (n.signum() < 0) {
+            throw new CalcException(CalcException.Kind.MATH, "Math ERROR");
+        }
+        if (n.bitLength() > 31) {
+            throw new CalcException(CalcException.Kind.RANGE, "Range ERROR");
+        }
+        BigInteger f = BigInteger.ONE;
+        for (long i = 2; i <= n.longValueExact(); i++) {
+            f = f.multiply(BigInteger.valueOf(i));
+        }
+        return f;
     }
 
     static {
@@ -136,5 +183,116 @@ public final class Functions {
             return Numbers.checked(Math.log10(v));
         });
         def("exp", 1, 1, (a, env) -> Numbers.checked(Math.exp(d(a[0]))));
+
+        def("npr", 2, 2, (a, env) -> {
+            BigInteger n = integer(a[0]);
+            BigInteger r = integer(a[1]);
+            if (n.signum() < 0 || r.signum() < 0 || r.compareTo(n) > 0) {
+                throw new CalcException(CalcException.Kind.MATH, "Math ERROR");
+            }
+            BigInteger denom = factorialBI(n.subtract(r));
+            return new Rational(factorialBI(n).divide(denom), BigInteger.ONE);
+        });
+        def("ncr", 2, 2, (a, env) -> {
+            BigInteger n = integer(a[0]);
+            BigInteger r = integer(a[1]);
+            if (n.signum() < 0 || r.signum() < 0 || r.compareTo(n) > 0) {
+                throw new CalcException(CalcException.Kind.MATH, "Math ERROR");
+            }
+            BigInteger k = r.min(n.subtract(r));
+            BigInteger num = BigInteger.ONE;
+            for (BigInteger i = BigInteger.ZERO; i.compareTo(k) < 0; i = i.add(BigInteger.ONE)) {
+                num = num.multiply(n.subtract(i));
+            }
+            return new Rational(num.divide(factorialBI(k)), BigInteger.ONE);
+        });
+
+        def("gcd", 2, Integer.MAX_VALUE, (a, env) -> {
+            BigInteger g = BigInteger.ZERO;
+            for (Number x : a) {
+                g = g.gcd(integer(x)).abs();
+            }
+            return new Rational(g, BigInteger.ONE);
+        });
+        def("lcm", 2, Integer.MAX_VALUE, (a, env) -> {
+            BigInteger l = BigInteger.ONE;
+            for (Number x : a) {
+                BigInteger v = integer(x).abs();
+                if (v.signum() == 0) {
+                    return Rational.ofLong(0);
+                }
+                l = l.divide(l.gcd(v)).multiply(v);
+            }
+            return new Rational(l, BigInteger.ONE);
+        });
+
+        def("int", 1, 1, (a, env) -> Rational.ofLong((long) d(a[0])));
+        def("intg", 1, 1, (a, env) -> Rational.ofLong((long) Math.floor(d(a[0]))));
+        def("sign", 1, 1, (a, env) -> Rational.ofLong(a[0].signum()));
+        def("rnd", 1, 1, (a, env) -> {
+            double v = d(a[0]);
+            int digits = env.digits();
+            java.math.BigDecimal bd = digits > 0
+                    ? new java.math.BigDecimal(v).setScale(digits, java.math.RoundingMode.HALF_UP)
+                    : new java.math.BigDecimal(v).round(new java.math.MathContext(10));
+            double r = bd.doubleValue();
+            return r == Math.rint(r) ? Rational.ofLong((long) r) : new Decimal(r);
+        });
+
+        def("rand", 0, 0, (a, env) -> Numbers.checked(Math.random()));
+        def("ranint", 2, 2, (a, env) -> {
+            long lo = intArg(a[0]);
+            long hi = intArg(a[1]);
+            if (lo > hi) {
+                throw new CalcException(CalcException.Kind.ARGUMENT, "Argument ERROR");
+            }
+            long span = hi - lo + 1;
+            return Rational.ofLong(lo + (long) (Math.random() * span));
+        });
+
+        def("root", 2, 2, (a, env) -> {
+            double order = d(a[0]);
+            double x = d(a[1]);
+            if (order == 0.0) {
+                throw new CalcException(CalcException.Kind.MATH, "Math ERROR");
+            }
+            if (x < 0.0) {
+                if (order == Math.rint(order) && Math.abs(order % 2.0) == 1.0) {
+                    return Numbers.checked(-Math.pow(-x, 1.0 / order));
+                }
+                throw new CalcException(CalcException.Kind.MATH, "Math ERROR");
+            }
+            return Numbers.checked(Math.pow(x, 1.0 / order));
+        });
+
+        def("pol", 2, 2, (a, env) -> {
+            double x = d(a[0]);
+            double y = d(a[1]);
+            Number r = Numbers.checked(Math.hypot(x, y));
+            Number theta = angleResult(Math.atan2(y, x), env);
+            env.set("X", r);
+            env.set("Y", theta);
+            return r;
+        });
+        def("rec", 2, 2, (a, env) -> {
+            double r = d(a[0]);
+            double theta = trigArg(a[1], env);
+            Number x = Numbers.checked(r * Math.cos(theta));
+            Number y = Numbers.checked(r * Math.sin(theta));
+            env.set("X", x);
+            env.set("Y", y);
+            return x;
+        });
+
+        def("dms", 3, 3, (a, env) -> Numbers.checked(d(a[0]) + d(a[1]) / 60.0 + d(a[2]) / 3600.0));
+
+        Impl special = (a, env) -> {
+            throw new CalcException(CalcException.Kind.SYNTAX, "Syntax ERROR");
+        };
+        def("sum", 4, 4, special);
+        def("prod", 4, 4, special);
+        def("integral", 4, 4, special);
+        def("deriv", 3, 3, special);
+        def("solve", 3, 3, special);
     }
 }

@@ -19,6 +19,7 @@ public final class Environment {
     private Number ans;
     private Number preAns;
     private Angles.Unit angleUnit = Angles.Unit.DEG;
+    private int digits = 10;
 
     public Number get(String rawName) {
         String n = rawName.toLowerCase(Locale.ROOT);
@@ -77,6 +78,20 @@ public final class Environment {
 
     public void setAngleUnit(Angles.Unit unit) {
         this.angleUnit = unit;
+    }
+
+    /** Display digits (0–9, 0 = full precision). Used by Rnd and formatters. */
+    public int digits() {
+        return digits;
+    }
+
+    public void setDigits(int digits) {
+        this.digits = digits;
+    }
+
+    /** Returns the stored value or {@code null} when the name is unset (no slot default). */
+    public Number peek(String rawName) {
+        return vars.get(rawName.toUpperCase(Locale.ROOT));
     }
 
     private static Number require(Number v, String name) {

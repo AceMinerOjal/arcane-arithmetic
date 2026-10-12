@@ -5,14 +5,20 @@ import android.app.AlertDialog;
 import android.content.DialogInterface;
 import android.content.res.ColorStateList;
 import android.os.Bundle;
+import android.text.InputType;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.AdapterView;
+import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.CheckBox;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
+import android.widget.ScrollView;
 import android.widget.SeekBar;
+import android.widget.Spinner;
 import android.widget.TextView;
 
 import calc.app.keyboard.KeyFace;
@@ -21,10 +27,18 @@ import calc.app.keyboard.Keys;
 import calc.app.view.Palette;
 import calc.engine.Angles;
 import calc.engine.CalcException;
+import calc.engine.Constants;
 import calc.engine.Engine;
 import calc.engine.Environment;
 import calc.engine.Formatter;
 import calc.engine.Number;
+import calc.engine.Units;
+import calc.engine.steps.Step;
+import calc.engine.steps.StepRecorder;
+import calc.engine.steps.StepSolver;
+
+import java.util.Arrays;
+import java.util.List;
 
 /**
  * Main calculator activity (M2/M3). Mirror of the fx-991EX keypad: SHIFT and
@@ -40,6 +54,7 @@ public class MainActivity extends Activity implements View.OnClickListener {
     private int cursor;
     private boolean shift;
     private boolean alpha;
+    private boolean hyp;
     private boolean showResult;
     private int storeState; // 0 none, 1 STO, 2 RCL
     private Number lastResult;
@@ -50,6 +65,7 @@ public class MainActivity extends Activity implements View.OnClickListener {
     private TextView statusLine;
     private Button shiftBtn;
     private Button alphaBtn;
+    private Button hypBtn;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -57,6 +73,7 @@ public class MainActivity extends Activity implements View.OnClickListener {
         settings = new AppSettings(this);
         env = new Environment();
         settings.loadEnvironment(env);
+        env.setDigits(settings.digits());
 
         setContentView(R.layout.activity_main);
         exprLine = findViewById(R.id.expr_line);
@@ -88,6 +105,8 @@ public class MainActivity extends Activity implements View.OnClickListener {
                                 shiftBtn = b;
                             } else if ("ALPHA".equals(tag)) {
                                 alphaBtn = b;
+                            } else if ("HYP".equals(tag)) {
+                                hypBtn = b;
                             }
                         }
                     }
@@ -126,6 +145,33 @@ public class MainActivity extends Activity implements View.OnClickListener {
                 }
                 refreshModifiers();
                 return true;
+            case "HYP":
+                hyp = !hyp;
+                shift = false;
+                alpha = false;
+                refreshModifiers();
+                return true;
+            case "STEPS":
+                shift = false;
+                refreshModifiers();
+                openSteps();
+                return true;
+            case "7":
+                if (shift) {
+                    shift = false;
+                    refreshModifiers();
+                    openConstants();
+                    return true;
+                }
+                return false;
+            case "8":
+                if (shift) {
+                    shift = false;
+                    refreshModifiers();
+                    openUnits();
+                    return true;
+                }
+                return false;
             case "SETUP":
                 shift = false;
                 alpha = false;
@@ -229,7 +275,10 @@ public class MainActivity extends Activity implements View.OnClickListener {
             startFresh(isOperatorOrDigit(tag));
         }
 
-        String token = Keys.tokenFor(tag, shift, alpha);
+        String token = hypToken(tag);
+        if (token == null) {
+            token = Keys.tokenFor(tag, shift, alpha);
+        }
         if (token == null) {
             if (shift) {
                 shift = false;
@@ -242,6 +291,22 @@ public class MainActivity extends Activity implements View.OnClickListener {
         }
         refreshModifiers();
         insert(token);
+    }
+
+    private String hypToken(String tag) {
+        if (!hyp || alpha) {
+            return null;
+        }
+        String base = switch (tag) {
+            case "SIN" -> "sinh";
+            case "COS" -> "cosh";
+            case "TAN" -> "tanh";
+            default -> null;
+        };
+        if (base == null) {
+            return null;
+        }
+        return shift ? "a" + base + "(" : base + "(";
     }
 
     private boolean isOperatorOrDigit(String tag) {
@@ -377,7 +442,8 @@ public class MainActivity extends Activity implements View.OnClickListener {
         String unit = env.angleUnit().name();
         String sd = settings.sdMode() == Formatter.Mode.DECIMAL ? "S⇔D:dec" : "S⇔D:frac";
         String m = env.get("M") != null && env.get("M").toDecimal() != 0.0 ? "  M" : "";
-        statusLine.setText(unit + "  digits " + settings.digits() + "  " + sd + m);
+        String h = hyp ? "  HYP" : "";
+        statusLine.setText(unit + "  digits " + settings.digits() + "  " + sd + m + h);
     }
 
     private void refreshModifiers() {
@@ -387,6 +453,9 @@ public class MainActivity extends Activity implements View.OnClickListener {
         }
         if (alphaBtn != null) {
             alphaBtn.setBackgroundTintList(alpha ? latched : null);
+        }
+        if (hypBtn != null) {
+            hypBtn.setBackgroundTintList(hyp ? latched : null);
         }
     }
 
@@ -448,10 +517,190 @@ public class MainActivity extends Activity implements View.OnClickListener {
             settings.setDigits(digits.getProgress());
             settings.setSdMode(sd.isChecked() ? Formatter.Mode.DECIMAL : Formatter.Mode.EXACT);
             settings.persistEnvironment(env);
+            env.setDigits(settings.digits());
             refresh();
         });
         b.setNegativeButton("Cancel", null);
         b.show();
+    }
+
+    private void openConstants() {
+        List<Constants.Entry> all = Constants.all();
+        String[] labels = new String[all.size()];
+        for (int i = 0; i < all.size(); i++) {
+            Constants.Entry e = all.get(i);
+            labels[i] = e.symbol() + "   " + valueString(e.value()) + " " + e.unit();
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("CONSTANTS")
+                .setItems(labels, (DialogInterface d, int which) -> insert(valueString(all.get(which).value())))
+                .show();
+    }
+
+    private void openUnits() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(48, 24, 48, 24);
+
+        Spinner category = spinner(Units.categories());
+        Spinner from = spinner(Units.units(Units.categories().get(0)));
+        Spinner to = spinner(Units.units(Units.categories().get(0)));
+        category.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) {
+                String c = (String) category.getSelectedItem();
+                from.setAdapter(spinnerAdapter(Units.units(c)));
+                to.setAdapter(spinnerAdapter(Units.units(c)));
+            }
+            @Override public void onNothingSelected(AdapterView<?> p) { }
+        });
+        EditText value = editField("1");
+
+        box.addView(label("Category"));
+        box.addView(category);
+        box.addView(label("From"));
+        box.addView(from);
+        box.addView(label("To"));
+        box.addView(to);
+        box.addView(label("Value"));
+        box.addView(value);
+
+        new AlertDialog.Builder(this)
+                .setTitle("UNIT CONVERSION")
+                .setView(box)
+                .setPositiveButton("Convert", (DialogInterface d, int which) -> {
+                    double v = parseDouble(value.getText().toString(), 0.0);
+                    double result = Units.convert((String) category.getSelectedItem(),
+                            (String) from.getSelectedItem(), (String) to.getSelectedItem(), v);
+                    insert(valueString(result));
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void openSteps() {
+        String[] classes = {
+                "Quadratic  ax²+bx+c=0", "Linear  ax+b=0", "GCD(a,b)",
+                "nCr(n,r)", "nPr(n,r)", "Prime factors(n)", "Percent  p% of x"
+        };
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(48, 24, 48, 24);
+
+        Spinner kind = spinner(Arrays.asList(classes));
+        EditText f1 = editField("1");
+        EditText f2 = editField("0");
+        EditText f3 = editField("0");
+        EditText[] fields = {f1, f2, f3};
+        String[] names = {"a (or p / n)", "b (or x / r)", "c"};
+        box.addView(label("Problem class"));
+        box.addView(kind);
+        for (int i = 0; i < 3; i++) {
+            box.addView(label(names[i]));
+            box.addView(fields[i]);
+        }
+
+        new AlertDialog.Builder(this)
+                .setTitle("TALES STEP-BY-STEP")
+                .setView(box)
+                .setPositiveButton("Solve", (DialogInterface d, int which) -> {
+                    int k = kind.getSelectedItemPosition();
+                    try {
+                        StepRecorder.Solution sol = switch (k) {
+                            case 0 -> StepSolver.quadratic(longOf(f1), longOf(f2), longOf(f3));
+                            case 1 -> StepSolver.linear(longOf(f1), longOf(f2));
+                            case 2 -> StepSolver.gcd(longOf(f1), longOf(f2));
+                            case 3 -> StepSolver.nCr(longOf(f1), longOf(f2));
+                            case 4 -> StepSolver.nPr(longOf(f1), longOf(f2));
+                            case 5 -> StepSolver.primeFactors(longOf(f1));
+                            default -> StepSolver.percent(parseDouble(f1.getText().toString(), 0),
+                                    parseDouble(f2.getText().toString(), 0));
+                        };
+                        showSolution(sol);
+                    } catch (RuntimeException e) {
+                        hint("Cannot solve: " + e.getMessage());
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void showSolution(StepRecorder.Solution sol) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("Answer: ").append(sol.answer() == null ? "none (complex)" : format(sol.answer()));
+        sb.append("\n\n");
+        for (Step s : sol.steps()) {
+            sb.append(s.index()).append(". ").append(s.title()).append("\n    ")
+                    .append(s.expression()).append("\n\n");
+        }
+        TextView tv = new TextView(this);
+        tv.setText(sb.toString());
+        tv.setTextColor(Palette.text);
+        tv.setTypeface(android.graphics.Typeface.MONOSPACE);
+        tv.setPadding(48, 32, 48, 32);
+        if (sol.answer() != null) {
+            lastResult = sol.answer();
+            showResult = true;
+            expr.setLength(0);
+            cursor = 0;
+            refresh();
+        }
+        ScrollView sc = new ScrollView(this);
+        sc.addView(tv);
+        new AlertDialog.Builder(this)
+                .setTitle("SOLUTION")
+                .setView(sc)
+                .setPositiveButton("OK", null)
+                .show();
+    }
+
+    private Spinner spinner(List<String> items) {
+        Spinner s = new Spinner(this);
+        s.setAdapter(spinnerAdapter(items));
+        return s;
+    }
+
+    private ArrayAdapter<String> spinnerAdapter(List<String> items) {
+        ArrayAdapter<String> a = new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, items);
+        a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        return a;
+    }
+
+    private TextView label(String text) {
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setPadding(0, 20, 0, 4);
+        return t;
+    }
+
+    private EditText editField(String value) {
+        EditText e = new EditText(this);
+        e.setText(value);
+        e.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL
+                | InputType.TYPE_NUMBER_FLAG_SIGNED);
+        return e;
+    }
+
+    private static long longOf(EditText e) {
+        String s = e.getText().toString().trim();
+        if (s.isEmpty()) {
+            return 0;
+        }
+        return (long) Double.parseDouble(s);
+    }
+
+    private static double parseDouble(String s, double fallback) {
+        try {
+            return Double.parseDouble(s.trim());
+        } catch (NumberFormatException e) {
+            return fallback;
+        }
+    }
+
+    private static String valueString(double v) {
+        if (v == Math.rint(v) && Math.abs(v) < 1e15) {
+            return Long.toString((long) v);
+        }
+        return Double.toString(v);
     }
 
     @Override

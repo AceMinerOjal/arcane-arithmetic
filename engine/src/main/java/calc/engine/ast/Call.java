@@ -3,6 +3,7 @@ package calc.engine.ast;
 import calc.engine.Environment;
 import calc.engine.Functions;
 import calc.engine.Number;
+import calc.engine.SpecialForms;
 
 import java.util.List;
 
@@ -22,6 +23,9 @@ public final class Call extends Node {
 
     @Override
     public Number eval(Environment env) {
+        if (Functions.isSpecial(name)) {
+            return SpecialForms.eval(name, args, env);
+        }
         Number[] values = args.stream().map(a -> a.eval(env)).toArray(Number[]::new);
         return Functions.apply(name, values, env);
     }

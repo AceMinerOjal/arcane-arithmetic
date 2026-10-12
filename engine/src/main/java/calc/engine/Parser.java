@@ -79,14 +79,29 @@ public final class Parser {
     }
 
     private Node parseMulDiv() {
-        Node l = parseUnary();
+        Node l = parseCombin();
         while (true) {
             if (match("*")) {
-                l = new BinOp("*", l, parseUnary());
+                l = new BinOp("*", l, parseCombin());
             } else if (match("/")) {
-                l = new BinOp("/", l, parseUnary());
+                l = new BinOp("/", l, parseCombin());
             } else if (startsFactor()) {
-                l = new BinOp("*", l, parseUnary());
+                l = new BinOp("*", l, parseCombin());
+            } else {
+                break;
+            }
+        }
+        return l;
+    }
+
+    /** nPr (P) and nCr (C) bind tighter than * / but looser than unary minus. */
+    private Node parseCombin() {
+        Node l = parseUnary();
+        while (true) {
+            if (match("P")) {
+                l = new Call("npr", List.of(l, parseUnary()));
+            } else if (match("C")) {
+                l = new Call("ncr", List.of(l, parseUnary()));
             } else {
                 break;
             }
@@ -179,6 +194,9 @@ public final class Parser {
             if (startsFactor()) {
                 Node arg = parseUnary();
                 return new Call(name, List.of(arg));
+            }
+            if (Functions.acceptsZero(name)) {
+                return new Call(name, List.of());
             }
             throw new CalcException(CalcException.Kind.SYNTAX, "Syntax ERROR");
         }

@@ -1,0 +1,232 @@
+package calc.engine;
+
+import calc.engine.ast.Node;
+import calc.engine.ast.Var;
+
+import java.util.List;
+
+/**
+ * Lazy special forms used by COMPUTE/SOLVE (guide section 2.4):
+ * <pre>
+ *   sum(expr, var, from, to)       Σ
+ *   prod(expr, var, from, to)      Π
+ *   integral(expr, var, a, b)      ∫   (adaptive Simpson)
+ *   deriv(expr, var, at)           d/dx (central difference + Richardson)
+ *   solve(expr, var, guess)        expr = 0 via Newton with bisection fallback
+ * </pre>
+ * The bound variable is saved and restored so live previews have no side effects.
+ */
+public final class SpecialForms {
+
+    private SpecialForms() {}
+
+    @FunctionalInterface
+    private interface Fn {
+        double at(double x);
+    }
+
+    public static Number eval(String name, List<Node> args, Environment env) {
+        return switch (name.toLowerCase(java.util.Locale.ROOT)) {
+            case "sum" -> iterate(args, env, true);
+            case "prod" -> iterate(args, env, false);
+            case "integral" -> integral(args, env);
+            case "deriv" -> derivative(args, env);
+            case "solve" -> solve(args, env);
+            default -> throw new CalcException(CalcException.Kind.SYNTAX, "Syntax ERROR");
+        };
+    }
+
+    private static Number iterate(List<Node> args, Environment env, boolean sum) {
+        if (args.size() != 4) {
+            throw new CalcException(CalcException.Kind.ARGUMENT, "Argument ERROR");
+        }
+        String var = varName(args.get(1));
+        long from = intValue(args.get(2).eval(env));
+        long to = intValue(args.get(3).eval(env));
+        if (to < from) {
+            return sum ? Rational.ofLong(0) : Rational.ofLong(1);
+        }
+        Number acc = sum ? Rational.ofLong(0) : Rational.ofLong(1);
+        Number saved = env.peek(var);
+        try {
+            for (long k = from; k <= to; k++) {
+                env.set(var, Rational.ofLong(k));
+                Number term = args.get(0).eval(env);
+                acc = sum ? acc.add(term) : acc.mul(term);
+            }
+        } finally {
+            restore(env, var, saved);
+        }
+        return acc;
+    }
+
+    private static Number integral(List<Node> args, Environment env) {
+        if (args.size() != 4) {
+            throw new CalcException(CalcException.Kind.ARGUMENT, "Argument ERROR");
+        }
+        String var = varName(args.get(1));
+        double a = args.get(2).eval(env).toDecimal();
+        double b = args.get(3).eval(env).toDecimal();
+        Fn f = binder(env, var, args.get(0));
+        double result = adaptive(f, a, b, 1e-10, 50);
+        if (Double.isNaN(result) || Double.isInfinite(result)) {
+            throw new CalcException(CalcException.Kind.TIMEOUT, "Time Out");
+        }
+        return Numbers.checked(result);
+    }
+
+    private static Number derivative(List<Node> args, Environment env) {
+        if (args.size() != 3) {
+            throw new CalcException(CalcException.Kind.ARGUMENT, "Argument ERROR");
+        }
+        String var = varName(args.get(1));
+        double x = args.get(2).eval(env).toDecimal();
+        Fn f = binder(env, var, args.get(0));
+        double h = 1e-5 * (1.0 + Math.abs(x));
+        double d1 = (f.at(x + h) - f.at(x - h)) / (2 * h);
+        double h2 = h / 2;
+        double d2 = (f.at(x + h2) - f.at(x - h2)) / (2 * h2);
+        double richardson = (4 * d2 - d1) / 3.0;
+        double clean = new java.math.BigDecimal(richardson)
+                .round(new java.math.MathContext(10)).doubleValue();
+        return Numbers.checked(clean);
+    }
+
+    private static Number solve(List<Node> args, Environment env) {
+        if (args.size() != 3) {
+            throw new CalcException(CalcException.Kind.ARGUMENT, "Argument ERROR");
+        }
+        String var = varName(args.get(1));
+        double guess = args.get(2).eval(env).toDecimal();
+        Fn f = binder(env, var, args.get(0));
+        double x = newton(f, guess);
+        if (Double.isNaN(x)) {
+            x = bisect(f, -1e6, 1e6);
+        }
+        if (Double.isNaN(x)) {
+            throw new CalcException(CalcException.Kind.TIMEOUT, "Time Out");
+        }
+        return Numbers.checked(x);
+    }
+
+    private static double newton(Fn f, double x) {
+        double h = 1e-7;
+        for (int i = 0; i < 100; i++) {
+            double fx = f.at(x);
+            if (Math.abs(fx) < 1e-12) {
+                return x;
+            }
+            double dfx = (f.at(x + h) - f.at(x - h)) / (2 * h);
+            if (dfx == 0.0 || Double.isNaN(dfx)) {
+                break;
+            }
+            double next = x - fx / dfx;
+            if (Double.isNaN(next) || Double.isInfinite(next)) {
+                break;
+            }
+            if (Math.abs(next - x) < 1e-14 * (1 + Math.abs(x))) {
+                return next;
+            }
+            x = next;
+        }
+        return Math.abs(f.at(x)) < 1e-9 ? x : Double.NaN;
+    }
+
+    private static double bisect(Fn f, double lo, double hi) {
+        double flo = f.at(lo);
+        double fhi = f.at(hi);
+        if (Double.isNaN(flo) || Double.isNaN(fhi) || flo * fhi > 0) {
+            double step = 0.5;
+            lo = -1;
+            flo = f.at(lo);
+            for (double b = 1; b <= 1e6; b += step) {
+                hi = b;
+                fhi = f.at(hi);
+                if (!Double.isNaN(fhi) && flo * fhi <= 0) {
+                    break;
+                }
+                lo = -b;
+                flo = f.at(lo);
+                if (!Double.isNaN(flo) && flo * fhi <= 0) {
+                    double t = lo;
+                    lo = hi;
+                    hi = t;
+                    break;
+                }
+            }
+        }
+        for (int i = 0; i < 200; i++) {
+            double mid = (lo + hi) / 2;
+            double fm = f.at(mid);
+            if (fm == 0.0 || (hi - lo) < 1e-14) {
+                return mid;
+            }
+            if (flo * fm < 0) {
+                hi = mid;
+            } else {
+                lo = mid;
+                flo = fm;
+            }
+        }
+        return (lo + hi) / 2;
+    }
+
+    private static double adaptive(Fn f, double a, double b, double eps, int depth) {
+        double whole = simpson(f, a, b);
+        return adaptive(f, a, b, eps, depth, whole);
+    }
+
+    private static double adaptive(Fn f, double a, double b, double eps, int depth, double whole) {
+        double mid = (a + b) / 2;
+        double left = simpson(f, a, mid);
+        double right = simpson(f, mid, b);
+        if (depth <= 0 || Math.abs(left + right - whole) <= 15 * eps) {
+            return left + right + (left + right - whole) / 15.0;
+        }
+        return adaptive(f, a, mid, eps / 2, depth - 1, left)
+                + adaptive(f, mid, b, eps / 2, depth - 1, right);
+    }
+
+    private static double simpson(Fn f, double a, double b) {
+        double c = (a + b) / 2;
+        return (b - a) / 6.0 * (f.at(a) + 4 * f.at(c) + f.at(b));
+    }
+
+    private static Fn binder(Environment env, String var, Node expr) {
+        return x -> {
+            Number saved = env.peek(var);
+            try {
+                env.set(var, new Decimal(x));
+                return expr.eval(env).toDecimal();
+            } finally {
+                restore(env, var, saved);
+            }
+        };
+    }
+
+    private static void restore(Environment env, String var, Number saved) {
+        if (saved == null) {
+            env.clearVariable(var);
+        } else {
+            env.set(var, saved);
+        }
+    }
+
+    private static String varName(Node n) {
+        if (n instanceof Var v) {
+            return v.name();
+        }
+        throw new CalcException(CalcException.Kind.ARGUMENT, "Argument ERROR");
+    }
+
+    private static long intValue(Number n) {
+        if (n instanceof Rational r && r.isInteger() && r.numerator().bitLength() <= 62) {
+            return r.numerator().longValueExact();
+        }
+        double d = n.toDecimal();
+        if (d != Math.floor(d) || Math.abs(d) > 1e15) {
+            throw new CalcException(CalcException.Kind.ARGUMENT, "Argument ERROR");
+        }
+        return (long) d;
+    }
+}

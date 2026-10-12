@@ -77,6 +77,7 @@
                 android:orientation="horizontal">
                 <Button android:tag="SHIFT" style="@style/Key" android:background="@drawable/bg_key_round" />
                 <Button android:tag="ALPHA" style="@style/Key" android:background="@drawable/bg_key_round" />
+                <Button android:tag="HYP" style="@style/Key" android:background="@drawable/bg_key_round" />
                 <Button android:tag="NAV_LEFT" style="@style/Key" android:background="@drawable/bg_key_round" />
                 <Button android:tag="NAV_RIGHT" style="@style/Key" android:background="@drawable/bg_key_round" />
                 <Button android:tag="SETUP" style="@style/Key" android:background="@drawable/bg_key_round" />
@@ -119,6 +120,18 @@
                 <Button android:tag="RP" style="@style/Key" />
                 <Button android:tag="SD" style="@style/Key" />
                 <Button android:tag="MPLUS" style="@style/Key" />
+            </LinearLayout>
+
+            <!-- Calculus / steps row (M4 parity: ∫ Σ Π d/dx, Tales steps) -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:orientation="horizontal">
+                <Button android:tag="INTEGRAL" style="@style/Key" />
+                <Button android:tag="SIGMA" style="@style/Key" />
+                <Button android:tag="PROD" style="@style/Key" />
+                <Button android:tag="DIFF" style="@style/Key" />
+                <Button android:tag="STEPS" style="@style/Key" />
             </LinearLayout>
 
             <!-- Number grid -->

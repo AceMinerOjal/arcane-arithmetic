@@ -17,6 +17,7 @@ public final class Keys {
     static {
         put("SHIFT", "SHIFT", null, null, KeySpec.Role.MOD);
         put("ALPHA", "ALPHA", null, null, KeySpec.Role.MOD);
+        put("HYP", "hyp", null, null, KeySpec.Role.MOD);
         put("NAV_LEFT", "◀", null, null, KeySpec.Role.NAV);
         put("NAV_RIGHT", "▶", null, null, KeySpec.Role.NAV);
         put("SETUP", "SETUP", "MENU", null, KeySpec.Role.MOD);
@@ -24,7 +25,7 @@ public final class Keys {
         put("FRAC", "a/b", null, null, KeySpec.Role.FN);
         put("SQRT", "√", "∛", null, KeySpec.Role.FN);
         put("SQR", "x²", "x³", null, KeySpec.Role.FN);
-        put("POW", "x⁰", "ᵡ√", null, KeySpec.Role.FN);
+        put("POW", "x⁰", "ˣ√", null, KeySpec.Role.FN);
         put("LOG", "log", "10ˣ", null, KeySpec.Role.FN);
         put("LN", "ln", "eˣ", null, KeySpec.Role.FN);
 
@@ -36,14 +37,20 @@ public final class Keys {
         put("TAN", "tan", "tan⁻¹", "F", KeySpec.Role.FN);
 
         put("STO", "STO", "RCL", null, KeySpec.Role.FN);
-        put("X", "x", null, null, KeySpec.Role.FN);
+        put("X", "x", "Σ", null, KeySpec.Role.FN);
         put("LP", "(", "abs", null, KeySpec.Role.FN);
-        put("RP", ")", null, null, KeySpec.Role.FN);
+        put("RP", ")", ",", "y", KeySpec.Role.FN);
         put("SD", "S⇔D", null, "y", KeySpec.Role.FN);
         put("MPLUS", "M+", "M−", "M", KeySpec.Role.FN);
 
-        put("7", "7", null, null, KeySpec.Role.DIGIT);
-        put("8", "8", null, null, KeySpec.Role.DIGIT);
+        put("INTEGRAL", "∫", null, null, KeySpec.Role.FN);
+        put("SIGMA", "Σ", null, null, KeySpec.Role.FN);
+        put("PROD", "Π", null, null, KeySpec.Role.FN);
+        put("DIFF", "d/dx", null, null, KeySpec.Role.FN);
+        put("STEPS", "STEPS", null, null, KeySpec.Role.FN);
+
+        put("7", "7", "CONST", null, KeySpec.Role.DIGIT);
+        put("8", "8", "CONV", null, KeySpec.Role.DIGIT);
         put("9", "9", null, null, KeySpec.Role.DIGIT);
         put("DEL", "DEL", null, null, KeySpec.Role.DEL);
         put("AC", "AC", null, null, KeySpec.Role.AC);
@@ -51,17 +58,17 @@ public final class Keys {
         put("4", "4", null, null, KeySpec.Role.DIGIT);
         put("5", "5", null, null, KeySpec.Role.DIGIT);
         put("6", "6", null, null, KeySpec.Role.DIGIT);
-        put("MUL", "×", null, null, KeySpec.Role.OP);
-        put("DIV", "÷", null, null, KeySpec.Role.OP);
+        put("MUL", "×", "P", null, KeySpec.Role.OP);
+        put("DIV", "÷", "C", null, KeySpec.Role.OP);
 
         put("1", "1", null, null, KeySpec.Role.DIGIT);
         put("2", "2", null, null, KeySpec.Role.DIGIT);
         put("3", "3", null, null, KeySpec.Role.DIGIT);
-        put("ADD", "+", null, null, KeySpec.Role.OP);
-        put("SUB", "−", null, null, KeySpec.Role.OP);
+        put("ADD", "+", "Pol", null, KeySpec.Role.OP);
+        put("SUB", "−", "Rec", null, KeySpec.Role.OP);
 
-        put("0", "0", null, null, KeySpec.Role.DIGIT);
-        put("DOT", ".", null, null, KeySpec.Role.DIGIT);
+        put("0", "0", "Rnd", null, KeySpec.Role.DIGIT);
+        put("DOT", ".", "Ran#", "RanInt", KeySpec.Role.DIGIT);
         put("EXP", "×10ˣ", "π", "e", KeySpec.Role.FN);
         put("ANS", "Ans", "%", null, KeySpec.Role.FN);
         put("EQ", "=", "≈", null, KeySpec.Role.EQ);
@@ -113,6 +120,7 @@ public final class Keys {
             case "EXP" -> "e";
             case "LP" -> "x";
             case "RP" -> "y";
+            case "DOT" -> "ranint(";
             default -> letterFor(id);
         };
     }
@@ -121,6 +129,7 @@ public final class Keys {
         return switch (id) {
             case "SQRT" -> "cbrt(";
             case "SQR" -> "^3";
+            case "POW" -> "root(";
             case "LOG" -> "10^(";
             case "LN" -> "exp(";
             case "NEG" -> "log(";
@@ -130,6 +139,14 @@ public final class Keys {
             case "COS" -> "acos(";
             case "TAN" -> "atan(";
             case "LP" -> "abs(";
+            case "RP" -> ",";
+            case "X" -> "sum(";
+            case "MUL" -> "P";
+            case "DIV" -> "C";
+            case "ADD" -> "pol(";
+            case "SUB" -> "rec(";
+            case "0" -> "rnd(";
+            case "DOT" -> "rand()";
             case "EXP" -> "pi";
             case "ANS" -> "%";
             default -> null;
@@ -163,6 +180,10 @@ public final class Keys {
             case "DOT" -> ".";
             case "EXP" -> "E";
             case "ANS" -> "Ans";
+            case "INTEGRAL" -> "integral(";
+            case "SIGMA" -> "sum(";
+            case "PROD" -> "prod(";
+            case "DIFF" -> "deriv(";
             default -> null;
         };
     }
