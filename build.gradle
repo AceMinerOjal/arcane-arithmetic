@@ -1,0 +1,8 @@
+plugins {
+    id 'base'
+}
+
+allprojects {
+    group = 'calc'
+    version = '0.1.0'
+}

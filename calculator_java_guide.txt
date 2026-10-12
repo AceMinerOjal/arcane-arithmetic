@@ -1,0 +1,491 @@
+================================================================================
+ BUILDING A SCIENTIFIC CALCULATOR APP IN PURE JAVA
+ Parity target: MathDa "CalcES" + Casio fx-991EX "ClassWiz"
+ Reference product(s): https://mathda.com/calculator/en-PH  (CalcES)
+================================================================================
+
+This guide describes how to build, in PURE JAVA, an app that matches the
+feature set and behaviour of MathDa CalcES — the online scientific calculator
+at https://mathda.com/calculator/en-PH — while keeping the interaction model of
+the Casio fx-991EX "ClassWiz" (the "OG" handheld).
+
+Every section below lists the MathDa page to treat as the reference spec. The
+math engine must be plain Java (no Kotlin, no third-party math libraries) and
+must be reusable by the calculator UI, the grapher, the table, and the solver.
+
+================================================================================
+ MATHDA REFERENCE MAP (cite these when implementing each part)
+================================================================================
+  CalcES scientific calculator
+      https://mathda.com/calculator/en-PH
+  CalcES graphing calculator
+      https://mathda.com/calculator/en-PH/graphing-calculator
+  Tales Math Solver (step-by-step)
+      https://mathda.com/calculator/en-PH/math-solver
+  CalcES guides index (fx-991EX workflows)
+      https://mathda.com/calculator/en-PH/guide
+  Open the calculator pre-set to the 991EX model
+      https://mathda.com/calculator/en-PH?model=991ex
+  Individual guides to mirror as in-app tutorials:
+      .../guide/calculator/check-and-change-stored-variable
+      .../guide/calculator/solve-cubic-equation
+      .../guide/calculator/solve-quadratic-equation
+      .../guide/calculator/solve-two-variable-system
+      .../guide/calculator/solve-three-variable-system
+      .../guide/calculator/solve-quadratic-inequality
+      .../guide/calculator/solve-equation-directly
+      .../guide/calculator/make-function-table
+      .../guide/calculator/recalculate-formula-with-calc
+      .../guide/calculator/install-on-phone
+
+  Sole UI theme / stylesheet (the ONLY theme needed — do not add others):
+      /home/kyomu/Documents/website/assets/css/style.css
+
+What CalcES itself advertises (mirror all of it):
+  - ES PLUS / EX / CW-style keypads (choose the family that matches your
+    handheld: fx-991ES PLUS & fx-570ES PLUS = ES PLUS; fx-991EX = EX;
+    ClassWiz = CW).
+  - Natural Textbook Display: fractions and roots written as in a textbook.
+  - Exact-or-decimal result (the S<=>D behaviour) and engineering notation.
+  - Degree / radian switching; store a value and reuse it later.
+  - Systems of equations, complex numbers, matrix ops (determinant, inverse,
+    row reduction [RREF]).
+  - History tab, Variable tab, Solver tab, Graph tab.
+  - Tales Math Solver: complete step-by-step solutions, answer-first then
+    every step with the reasoning; "math engine, not a chatbot".
+  - Graphing: functions, implicit equations, inequalities (shaded regions),
+    parametric and polar curves, constants-as-sliders, tap-to-inspect.
+
+================================================================================
+0. GOAL & SCOPE
+================================================================================
+Deliver an offline scientific calculator that:
+  - Evaluates natural (textbook) math input exactly like the fx-991EX.
+  - Matches the CalcES surface: History / Variable / Solver / Graph tabs,
+    ES PLUS / EX / CW keypad families, S<=>D, ENG, DEG/RAD/GRAD.
+  - Supports the 991EX/CalcES mode set:
+        COMPUTE, COMPLEX, STAT, BASE-N, TABLE, MATRIX, VECTOR,
+        EQUATION (simul + polynomial), DISTRIBUTION, RATIO, UNIT-CONVERSION.
+  - Implements a Tales-style "Solve step by step" that shows real computational
+    steps (not generated text) for supported problem classes, honest about
+    unsupported ones (e.g., geometry).
+  - Has a graphing module matching the Mathda graphing calculator: y=f(x),
+    implicit equations, inequalities, parametric, polar, sliders, trace,
+    table, roots/extrema/intersections, zoom/pan, export/share.
+  - Stores variables/memory and survives process death.
+  - Is deterministic: exact where the 991EX is exact (integers, fractions,
+    some radicals), decimal otherwise.
+
+Non-goals (v1): a full symbolic CAS; 3D graphing; geometry proofs (Tales also
+declines these); spreadsheet mode; QR-code sync.
+
+================================================================================
+1. TECH STACK / PROJECT LAYOUT  (reference: CalcES overall)
+================================================================================
+Language: Java 17+ (use `var`, records, switch expressions, sealed types).
+
+ENGINE (pure Java, no Android imports) -> package `calc.engine`:
+  Number.java            exact/decimal hybrid value
+  Rational.java          big fraction
+  Complex.java
+  Matrix.java
+  Vector3.java
+  Lexer.java             string -> tokens
+  Token.java, TokenType.java
+  Parser.java            tokens -> AST (Pratt parser)
+  ast/ (Node.java, Num, BinOp, UnaryOp, Func, Var, Fraction, Root, Pow,
+        Factorial, Sigma, Integral, Deriv, Abs, Postfix, Equation...)
+  Evaluator.java         AST + Environment -> Number
+  Environment.java       variables, settings, Ans/PreAns, memory
+  Functions.java         registry of all functions
+  Angles.java            DEG/RAD/GRAD conversions
+  Format.java            FIX/SCI/NORM, ENG, fraction <-> decimal, a b/c
+  Units.java             unit conversion table
+  Constants.java         scientific constants
+  CalcException.java     error types (Math/Syntax/Stack/Argument/Dimension...)
+  stats/ Stats1Var.java, Stats2Var.java, Regressions.java, Distributions.java
+  solver/ EquationSolver.java (linear + polynomial), NewtonSolver.java
+  steps/ StepRecorder.java, Step.java  (Tales-style solution traces)
+  graph/ Grapher.java, Sampler.java, Analyzer.java, Plot.java (func/implicit/
+         ineq/parametric/polar), Slider.java
+
+UI (choose one target; keep it Java only):
+  Android/Java:  `calc.android` — Activity + custom View for display/keypad,
+                 plus tabs History / Variable / Solver / Graph.
+  Desktop/Java:  `calc.desktop` — Swing or JavaFX equivalent.
+  Shared presenter layer `calc.app` maps keypad -> engine -> display model so
+  both targets behave identically.
+
+Tests: `calc.engine` under `src/test/java` with JUnit 5.
+
+Project (Gradle):
+  root
+   ├─ engine/           (java-library, no Android, no deps)
+   ├─ android-app/      (com.android.application, Java only)
+   └─ desktop-app/      (application, Java only)
+
+Rule: engine module must compile with stock JDK and zero runtime dependencies.
+
+================================================================================
+2. CORE MATH ENGINE
+================================================================================
+Reference: CalcES calculator input/result behaviour on
+https://mathda.com/calculator/en-PH
+
+2.1 NUMBER REPRESENTATION
+  CalcES shows exact results when possible and ~10 significant digits otherwise,
+  switching with S<=>D. Model value as a small hierarchy:
+
+    abstract class Number
+      Decimal   : double (format per NORM/FIX/SCI), the default
+      Rational  : BigInteger num/den, normalized, exact
+      Radical   : k * sqrt(n) * Rational  (exact surds)
+      PiMult    : Rational * PI           (exact pi multiples)
+      ComplexNum: (re, im) of Number
+
+  Implement Decimal (double) + Rational + Complex first, then Radical/PiMult.
+  Every Number exposes `toDecimal()` and `isExact()`. Use BigInteger/BigDecimal
+  on the exact paths (fractions, combinatorics, integer matrices) to avoid
+  rounding; double is fine for transcendental functions, formatted to the
+  991EX significant-digit rules.
+
+2.2 LEXER
+  Token types: NUMBER, IDENT (function/var), OPERATOR, LPAREN, RPAREN, COMMA,
+  POSTFIX (factorial, degree), ANS, MEMORY (M), PREANS.
+  Handle multi-char names (sin, asin, sinh, log, ln, sqrt, cbrt, Abs, Pol, Rec,
+  RanInt, gcd, lcm, ...), e-notation (1.5E3), the x10^x key, and the 2D
+  fraction/root/power templates. Implicit multiplication (2π, 3sin x, 2(3+4),
+  xy) is resolved in the parser, not the lexer.
+
+2.3 PARSER (Pratt / precedence climbing)
+  Precedence (low -> high):
+    1. | ; 2. + - ; 3. * / (and implicit mult) ; 4. unary - + ;
+    5. ^ (RIGHT assoc) ; 6. postfix ! % degree ; 7. call/primary.
+  991EX semantics to lock with tests:
+    - `^` right associative: 2^3^2 = 512.
+    - -2^2 = -4 (so ^ binds tighter than unary minus).
+    - implicit mult has the same precedence as `*`.
+    - natural-display `1/2π` depends on the fraction bar; define + test.
+  Output an AST that includes the 2D templates (Fraction, Root, Pow, Integral,
+  Sigma) as first-class nodes.
+
+2.4 AST & EVALUATOR
+  Evaluate with an `Environment`. Every op returns `Number` or throws
+  CalcException. Special forms take lazily-evaluated sub-expressions:
+    Σ(expr,var,from,to), Π(expr,var,from,to),
+    ∫(expr,var,a,b)   (adaptive Simpson / Gauss–Kronrod),
+    d/dx(expr,var,at) (central difference + Richardson),
+    solve(expr=0,var,guess) (Newton + bisection fallback),
+    CALC              (substitutes user-chosen variable values).
+  This mirrors CalcES's CALC/Solve and the guide ".../recalculate-formula-
+  with-calc" and ".../solve-equation-directly".
+
+2.5 EXACT vs APPROXIMATE
+  A `Formatter` decides the displayed result:
+    - Rational with small denominator -> a b/c (mixed) or d/c.
+    - Detect k*√n, k*π, k*π/√n, integer powers.
+    - Else decimal per FIX/SCI/NORM.
+    - S<=>D toggles exact <-> decimal (keep the exact Number alongside).
+
+2.6 ERRORS & EDGE CASES
+  Use the 991EX error names: Syntax, Math, Stack, Argument, Dimension,
+  Variable, Range, Time Out (solve/integral non-convergence).
+  Enforce domain rules: tan(90°)->Math; log(<=0)->Math; factorial of
+  non-integer/negative->Math; matrix dimension mismatch->Dimension; etc.
+
+2.7 STEP RECORDING (Tales behaviour)
+  Reference: https://mathda.com/calculator/en-PH/math-solver
+  Tales shows "the final answer first, then every step with the why", and
+  insists every step is real computation, not generated text. Implement this
+  by having selected solvers emit a `List<Step>` through a StepRecorder:
+    answer = solve(...); steps = recorder.steps();
+  Each Step carries a human-readable explanation + the math it performed
+  (e.g., factoring x²+3x-10 -> (x+5)(x-2), then zero-product, then solve).
+  Cover the Tales problem classes: Algebra, General Mathematics (rational/
+  exponential/log functions), Basic Calculus (derivatives, integrals, limits,
+  tangents, optimization), Statistics & Probability (nPr, nCr, conditional
+  probability), Numbers (prime factorization, GCF, LCM, modulo, fractions),
+  Matrices (det, inverse, systems), Trigonometry, Sequences, and worded
+  problems reducible to the above. If a class is unsupported (geometry),
+  say so explicitly (Tales does).
+
+================================================================================
+3. ANGLE / NUMBER FORMAT SETTINGS
+================================================================================
+Reference: CalcES "switch between degrees and radians ... engineering
+notation" on https://mathda.com/calculator/en-PH
+
+Settings singleton (persisted):
+  angleUnit: DEG | RAD | GRAD
+  displayMode: NORM1 | NORM2 | FIX(n) | SCI(n)
+  fractionResult: a b/c | d/c
+  complexResult: a+bi | r∠θ    (polar uses current angle unit)
+  engineeringPrefixes: on/off (ENG: p n μ m k M G ...)
+  autoExact: on/off
+Angles.java owns conversions; trig converts to radians internally, inverse
+trig returns in the current unit. Graph uses the same angle unit (CalcES says
+the graph uses the angle unit selected in the calculator).
+
+================================================================================
+4. MEMORY MODEL
+================================================================================
+Reference: CalcES Variable tab + guide ".../check-and-change-stored-variable"
+
+  Ans, PreAns, A..F, X, Y, M (independent memory), plus STO/RCL.
+  Persist memory + settings on every change; restore on launch.
+  Provide a Variable tab (like CalcES) to view/edit/clear each stored value.
+
+================================================================================
+5. MODES
+================================================================================
+Mode enum matches the 991EX / CalcES:
+  COMPUTE, COMPLEX, STAT, BASE_N, TABLE, MATRIX, VECTOR,
+  EQUATION, DISTRIBUTION, RATIO, UNIT_CONVERSION.
+The mode picker should offer both presentations CalcES describes:
+  - CW keypad: HOME -> Equation -> Polynomial -> degree 2
+  - other keypads: Polynomial equation -> degree 2
+(Reference: ".../solve-quadratic-equation".)
+
+5.1 COMPUTE
+  General eval: fractions, roots, powers, trig, logs, calculus templates,
+  DMS (°'"), percent, Ran#/RanInt, gcd/lcm, Int/Intg, Rnd, Abs, Pol/Rec.
+
+5.2 COMPLEX
+  ComplexNum arithmetic; modulus, argument, conjugate; polar<->rect; exp/ln/
+  pow for complex. Result a+bi or r∠θ.
+
+5.3 STAT
+  1-var: n, Σx, Σx², mean, sample/pop sd, min/max, quartiles, median, mode.
+  2-var: Σx, Σy, Σxy, Σx², Σy², covariance, correlation r, regressions
+  (linear, quadratic, cubic, quartic, ln, e^x, ab^x, power, inverse 1/x) with
+  coefficients, predictions, r².
+  Distributions (own mode): Normal PDF/CDF/inverse, Binomial, Poisson,
+  Geometric, Hypergeometric.
+
+5.4 BASE-N
+  DEC/HEX/BIN/OCT in/out; And/Or/Xor/Xnor/Not/Neg; shifts; 16/32/64-bit word;
+  show all bases at once.
+
+5.5 TABLE
+  Reference: ".../make-function-table"
+  f(x) and g(x), start/end/step, scrollable rows. Reuse the Evaluator with X
+  bound per row. Cap rows like the 991EX (~30/page, 45 total for two funcs).
+
+5.6 MATRIX
+  MatA..MatF up to 4x4. Ops: +, -, ×, scalar, determinant, inverse, transpose,
+  identity, power, cofactors, RREF (CalcES advertises row reduction). Exact
+  arithmetic for integer matrices; Dimension ERROR on mismatch.
+
+5.7 VECTOR
+  VctA..VctD up to 3D: +, -, dot, cross, norm, angle, unit vector.
+
+5.8 EQUATION
+  Reference guides: ".../solve-two-variable-system",
+  ".../solve-three-variable-system", ".../solve-cubic-equation",
+  ".../solve-quadratic-inequality"
+  - Simultaneous linear: 2/3/4 unknowns via Gaussian elimination (exact
+    rational arithmetic where possible).
+  - Polynomial degree 2/3/4: closed form for quadratic (roots + vertex /
+    extremum, exactly as the CalcES guide shows); Durand–Kerner or
+    companion-matrix eigenvalues for cubic/quartic (real + complex roots).
+  - Inequality solver: quadratic -> solution set/interval display.
+  - Numeric Solver: Newton with bisection fallback when no closed form.
+
+5.9 DISTRIBUTION
+  Normal/Inverse Normal/Binomial/Poisson/Geometric/Hypergeometric; PDF and CDF.
+
+5.10 UNIT CONVERSION
+  Reuse for the Mathda-style unit converter. Table (category, from, to,
+  factor/offset). Categories: length, area, volume, mass, time, temperature
+  (affine!), speed, pressure, energy, power, angle, data, ...
+
+5.11 RATIO
+  a:b = x:d; solve the missing term.
+
+================================================================================
+6. UI: TABS, KEYPAD & DISPLAY
+================================================================================
+Reference: CalcES on https://mathda.com/calculator/en-PH — it has tabs
+"History / Variable / Solver / Graph" and ES PLUS / EX / CW keypads.
+
+6.1 NATURAL TEXTBOOK DISPLAY
+  The hardest UI piece. Two options:
+   (a) Custom-drawn 2D math layout: build a layout tree (rows, fractions,
+       radicals, raised exponents) and render with a Canvas / custom View.
+   (b) WebView + small CSS for fractions/roots/powers (faster, less native).
+  Either way the engine returns a `DisplayNode` tree (not a flat string); also
+  provide `toLinearString()` for history and re-editing.
+
+6.2 KEYPAD FAMILIES (ES PLUS / EX / CW)
+  Data-driven keypad definitions so the user can pick the family that matches
+  their handheld (CalcES explicitly supports all three):
+    Key(id, label, shiftLabel, alphaLabel, action, familyMask)
+  Actions: insert token, run command, switch layer. All key input goes through
+  one handler; engine stays UI-free.
+  Physical-key anatomy of the 991EX (top status row + SHIFT/ALPHA layers):
+    status: S  A  RCL  NORM  MATH  DECI
+    rows: SHIFT ALPHA [nav], MODE/SETUP ON/C, x² x^ √ ∛, log ln (-) °'", hyp,
+          sin cos tan, ( ) , , 7 8 9 DEL AC, 4 5 6 × ÷, 1 2 3 + -,
+          0 . ×10^x Ans =, fraction S<=>D M+ CALC SOLVE.
+
+6.3 TABS
+  History tab: scrollable list of past entries; tap to reuse.
+  Variable tab: view/edit/clear Ans, PreAns, A..F, X, Y, M.
+  Solver tab: Tales-style step-by-step pane; opens beside the keypad on wide
+    screens, as a sheet on phones (CalcES describes exactly this layout).
+  Graph tab: the grapher (section 7). A "Graph" button under a result sends
+    the current expression to the graph (CalcES: "send a calculator result to
+    the graph from its Graph button").
+
+6.4 CURSOR / REPLAY / HISTORY
+  Cursor moves over the token stream (select whole fractions/roots as units).
+  Up/Down replays previous entries. History list mirrors CalcES.
+
+6.5 THEME (the ONLY theme needed)
+  The sole theme/stylesheet for the app is:
+      /home/kyomu/Documents/website/assets/css/style.css
+  Use it as-is. Do NOT introduce other themes, palettes or fonts. It is a
+  Catppuccin-Mocha-style dark theme with JetBrains Mono, a faint grid background,
+  animated blurred blobs, a translucent "glass" card, and green/teal/sky/mauve
+  accents. Design tokens (CSS custom properties on :root):
+      --base      #1e1e2e   (page background)
+      --mantle    #181825   (glass / inset surfaces)
+      --surface0  #313244   (cards / active tab / buttons)
+      --text      #cdd6f4
+      --subtext0  #a6adc8
+      --subtext1  #bac2de
+      --green     #a6e3a1   (primary accent: focus, active, hover)
+      --teal      #94e2d5
+      --sky       #89dceb
+      --mauve     #cba6f7
+  Font: "JetBrains Mono" (imported at the top of the file via Google Fonts).
+  Reuse these existing rules directly for the calculator UI:
+      - body: dark base + faint green 40px grid + animated blurred blobs
+        (body::before green, body::after mauve, @keyframes float).
+      - main: translucent glass card (rgba(24,24,37,.75) + backdrop blur,
+        20px radius, green-tinted border, large soft shadow, entry animation).
+      - h1: animated teal->green->mauve gradient text (@keyframes gradientShift).
+      - Tabs: .tabs / .tab-btn / .tab-btn.active / .page / .page.active
+        (maps directly to History / Variable / Solver / Graph).
+      - Buttons: .btn, and the keypad-style #submit_thread / .thread-reply-*
+        rules (uppercase green-outline buttons with a shine sweep on hover).
+      - Cards: .link-card / .item-card / .post-card / .thread-reply.
+      - Form fields: input/textarea with green focus glow.
+      - Reduced motion: @media (prefers-reduced-motion) disables all animation
+        and transition — keep this.
+  If the UI is Java (Android/JavaFX/Swing) instead of a WebView/web target,
+  treat these tokens as the design spec: same hex values, JetBrains Mono,
+  12-20px corner radii, translucent surfaces, green focus/active accent, and the
+  subtle scale/translate animations (respect reduced-motion).
+
+================================================================================
+7. GRAPHING (matches the Mathda graphing calculator)
+================================================================================
+Reference: https://mathda.com/calculator/en-PH/graphing-calculator
+
+Features to reproduce (all stated on the Mathda page):
+  - Enter an expression and the graph appears immediately (live).
+  - Plot functions y=f(x); also the example set x²−3sin x, x²+y²=9, 1/x.
+  - Implicit equations: enter x²+y²=9 -> a circle, without rearranging.
+  - Inequalities: enter one -> shade the solution region.
+  - Parametric and polar curves.
+  - A constant on its own line becomes a SLIDER; drag it and the curve
+    updates live (e.g., move a parabola or a trig curve).
+  - Uses the angle unit selected in the calculator.
+  - Tap a curve to inspect axis crossings, turning points, and intersections
+    with another curve; drag along the curve to read coordinates.
+  - Zoom / pan / box-zoom / reset / standard window.
+  - Table of values for graphed functions.
+  - Export the graph / share a link (CalcES supports share links; offline app
+    can export a PNG and a shareable expression string).
+  - A math palette to enter ∫, √, fractions, etc. (like the CalcES palette).
+
+Module design `calc.graph`:
+  - Parse with the SAME Lexer/Parser/Evaluator; bind X (and Y for implicit /
+    T for parametric / θ for polar).
+  - Sampler: for function plots evaluate per pixel column; for implicit use
+    marching squares / sign-grid; for inequalities shade the sign region.
+  - Do NOT connect across asymptotes: detect sign flips + magnitude jumps.
+  - Analyzer: roots (f=0), y-intercept, local min/max, pairwise intersections
+    between curves, numeric derivative and numeric integral between points.
+  - Slider: a constant named a/b/c becomes an interactive value that re-samples
+    live.
+  - Rendering stays in the UI layer (Android Canvas or JavaFX/Swing Canvas);
+    sampling/analysis stay in the engine.
+
+================================================================================
+8. PERSISTENCE / SETTINGS / SYNC
+================================================================================
+Reference: CalcES stores history (optionally across devices when signed in).
+Offline version persists locally:
+  settings, memory (Ans, PreAns, A..F, X, Y, M), matrices/vectors/stat data,
+  history, graph window + last expressions, and the chosen keypad family.
+Android: SharedPreferences + files. Desktop: JSON/properties under the user
+config dir. Version the schema for upgrades. (Cloud sync is optional/out of
+scope for v1.)
+
+================================================================================
+9. TESTING
+================================================================================
+Reference data: the CalcES fx-991EX guides (worked examples with expected
+screens) and the fx-991EX manual.
+  - Golden tests: (input, expectedExact, expectedDecimal, settings) from the
+    guides (e.g., x²−5x+6 -> roots 2,3 and vertex (2.5, −0.25)).
+  - Property tests: parse->print->parse round-trips; (a/b)*b == a exactly;
+    sin²+cos² == 1 within tolerance.
+  - Error tests for every error class in 2.6.
+  - Stat/regression tests against known datasets.
+  - Solver tests: known roots, convergence, Time Out.
+  - Step tests: Tales-style step lists for representative problems.
+  - Fuzz lexer/parser: never crash, only Syntax ERROR.
+  - Grapher: sampler values; analyzer finds known roots/extrema/intersections.
+
+================================================================================
+10. MILESTONES (suggested order)
+================================================================================
+  M1  Engine skeleton: Lexer, Parser, Evaluator, Decimal + Rational; COMPUTE.
+  M2  Settings (angle/format), Ans/PreAns, variables, STO/RCL, S<=>D, ENG.
+  M3  Natural-display input+output; history/replay; ES PLUS / EX / CW keypads.
+  M4  Function parity (trig, logs, combinatorics, calculus templates,
+      constants, DMS, unit conversion) + Tales-style step recording.
+  M5  STAT (+ distributions) and TABLE.
+  M6  MATRIX, VECTOR, EQUATION (simul + polynomial + inequality), RATIO,
+      COMPLEX, BASE-N.
+  M7  Graph tab (functions, implicit, inequalities, parametric, polar,
+      sliders, trace, table, analysis, export/share).
+  M8  Variable tab polish, persistence, performance, accessibility.
+
+================================================================================
+11. APPENDIX
+================================================================================
+A. Function registry (name -> arity -> impl): sin cos tan asin acos atan,
+   hyperbolic + inverse, log/logbase/ln, 10^x e^x, √ ∛ ∜, x² x^-1 x!, nPr nCr,
+   %, Ran# RanInt, gcd lcm, Abs Int Intg Rnd, Pol( Rec(, ÷R, a b/c <-> d/c,
+   DMS, Σ Π ∫ d/dx, Solve, Min Max Mean Median Mode Std Var, ...
+B. Key map (physical key -> linear token(s) for normal / shift / alpha), per
+   keypad family (ES PLUS, EX, CW).
+C. Scientific constants table (c, h, e, me, Na, ...).
+D. Unit conversion table (with affine entries for temperature).
+E. Error taxonomy -> user-facing message.
+F. Display formatting rules (NORM1/NORM2/FIX/SCI thresholds, sig figs).
+G. Tab inventory: History, Variable, Solver, Graph (CalcES parity).
+
+================================================================================
+KEY DESIGN RULES (do not violate)
+================================================================================
+  1. Engine never imports UI/Android. It takes strings/Numbers and returns
+     Number/DisplayNode/Step or throws CalcException.
+  2. One parser + one evaluator, reused by COMPUTE, TABLE, SOLVE, and GRAPH
+     (CalcES uses one math engine across calculator, solver and grapher).
+  3. Exact where the 991EX is exact; decimal otherwise; keep the exact form so
+     S<=>D can flip.
+  4. Data-driven everything (keys, keypad families, functions, units, modes,
+     constants) so adding an item never touches UI code.
+  5. Solver steps must be REAL computation (Tales: "math engine, not a
+     chatbot"); never fabricate a step, and decline unsupported classes.
+  6. Theme: use ONLY /home/kyomu/Documents/website/assets/css/style.css; never
+     add another theme, palette or font.
+  7. Tests first for the engine; golden tests from the CalcES guides/manual.
+================================================================================
+END OF GUIDE
+================================================================================
