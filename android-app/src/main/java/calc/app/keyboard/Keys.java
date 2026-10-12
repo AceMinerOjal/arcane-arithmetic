@@ -20,6 +20,9 @@ public final class Keys {
         put("HYP", "hyp", null, null, KeySpec.Role.MOD);
         put("NAV_LEFT", "◀", null, null, KeySpec.Role.NAV);
         put("NAV_RIGHT", "▶", null, null, KeySpec.Role.NAV);
+        put("NAV_UP", "▲", null, null, KeySpec.Role.NAV);
+        put("NAV_DOWN", "▼", null, null, KeySpec.Role.NAV);
+        put("HIST", "HIST", null, null, KeySpec.Role.MOD);
         put("SETUP", "SETUP", "MENU", null, KeySpec.Role.MOD);
         put("MODE", "MODE", null, null, KeySpec.Role.MOD);
 

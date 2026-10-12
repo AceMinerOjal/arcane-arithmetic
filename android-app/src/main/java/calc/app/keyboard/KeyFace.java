@@ -15,8 +15,12 @@ public final class KeyFace {
     }
 
     public static void bind(Button b, KeySpec k) {
+        bind(b, k, KeypadFamily.EX);
+    }
+
+    public static void bind(Button b, KeySpec k, KeypadFamily family) {
         b.setContentDescription(k.id());
-        Spannable s = new SpannableString(span(k));
+        Spannable s = new SpannableString(span(k, family));
         colorize(s, k);
         b.setText(s);
         b.setTextSize(17);
@@ -24,16 +28,62 @@ public final class KeyFace {
         b.setLineSpacing(0.05f, 1.0f);
     }
 
-    private static String span(KeySpec k) {
+    private static String span(KeySpec k, KeypadFamily family) {
+        String main = mainLabel(k, family);
+        String shift = shiftLabel(k, family);
         StringBuilder sb = new StringBuilder();
-        if (k.shift() != null && !k.shift().isEmpty()) {
-            sb.append(k.shift()).append('\n');
+        if (shift != null && !shift.isEmpty()) {
+            sb.append(shift).append('\n');
         }
-        sb.append(k.main());
+        sb.append(main);
         if (k.alpha() != null && !k.alpha().isEmpty()) {
             sb.append('\n').append("α ").append(k.alpha());
         }
         return sb.toString();
+    }
+
+    /**
+     * The same key id reads slightly differently across families (guide 6.2):
+     * e.g. CW calls the format toggle FORMAT and STO is VARIABLE.
+     */
+    private static String mainLabel(KeySpec k, KeypadFamily family) {
+        if (family == null || family == KeypadFamily.EX) {
+            return k.main();
+        }
+        if (family == KeypadFamily.ES_PLUS) {
+            return switch (k.id()) {
+                case "FRAC" -> "a b/c";
+                case "SQR" -> "x²";
+                case "POW" -> "xʸ";
+                case "DMS" -> "°′″";
+                default -> k.main();
+            };
+        }
+        return switch (k.id()) {
+            case "SD" -> "FORMAT";
+            case "STO" -> "VARIABLE";
+            case "X" -> "CATALOG";
+            case "SETUP" -> "SETTINGS";
+            case "MPLUS" -> "TOOLS";
+            case "INTEGRAL" -> "∫dx";
+            case "DIFF" -> "d/dx";
+            case "DMS" -> "°′″";
+            case "NEG" -> "(−)";
+            default -> k.main();
+        };
+    }
+
+    private static String shiftLabel(KeySpec k, KeypadFamily family) {
+        if (family == KeypadFamily.CW) {
+            return null; // ClassWiz hides the shift mini-labels; SHIFT reveals them
+        }
+        if (family == KeypadFamily.ES_PLUS) {
+            return switch (k.id()) {
+                case "DMS" -> "eff";
+                default -> k.shift();
+            };
+        }
+        return k.shift();
     }
 
     private static void colorize(Spannable s, KeySpec k) {

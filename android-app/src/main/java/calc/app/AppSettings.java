@@ -46,6 +46,14 @@ public final class AppSettings {
         prefs.edit().putInt("digits", d).apply();
     }
 
+    public calc.app.keyboard.KeypadFamily keypadFamily() {
+        return calc.app.keyboard.KeypadFamily.fromName(prefs.getString("keypad_family", "EX"));
+    }
+
+    public void setKeypadFamily(calc.app.keyboard.KeypadFamily f) {
+        prefs.edit().putString("keypad_family", f.name()).apply();
+    }
+
     public Formatter.Mode sdMode() {
         return "DECIMAL".equals(prefs.getString("sd_mode", "EXACT"))
                 ? Formatter.Mode.DECIMAL

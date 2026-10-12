@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.res.ColorStateList;
+import android.graphics.Typeface;
 import android.os.Bundle;
 import android.text.InputType;
 import android.view.View;
@@ -24,6 +25,7 @@ import android.widget.TextView;
 
 import calc.app.keyboard.KeyFace;
 import calc.app.keyboard.KeySpec;
+import calc.app.keyboard.KeypadFamily;
 import calc.app.keyboard.Keys;
 import calc.app.view.MathView;
 import calc.app.view.Palette;
@@ -41,6 +43,7 @@ import calc.engine.steps.Step;
 import calc.engine.steps.StepRecorder;
 import calc.engine.steps.StepSolver;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
@@ -53,6 +56,8 @@ public class MainActivity extends Activity implements View.OnClickListener {
 
     private Environment env;
     private AppSettings settings;
+    private HistoryStore history;
+    private KeypadFamily family = KeypadFamily.EX;
 
     private final StringBuilder expr = new StringBuilder();
     private int cursor;
@@ -62,7 +67,10 @@ public class MainActivity extends Activity implements View.OnClickListener {
     private boolean showResult;
     private int storeState; // 0 none, 1 STO, 2 RCL
     private Number lastResult;
+    private int replayIndex = -1; // -1 = editing fresh; else index into history
+    private String replayStash = "";
 
+    private LinearLayout keypad;
     private MathView exprLine;
     private MathView resultLine;
     private TextView hintLine;
@@ -78,6 +86,8 @@ public class MainActivity extends Activity implements View.OnClickListener {
         env = new Environment();
         settings.loadEnvironment(env);
         env.setDigits(settings.digits());
+        history = new HistoryStore(this);
+        family = settings.keypadFamily();
 
         setContentView(R.layout.activity_main);
         exprLine = findViewById(R.id.expr_line);
@@ -91,34 +101,65 @@ public class MainActivity extends Activity implements View.OnClickListener {
         hintLine.setTextColor(Palette.peach);
         statusLine.setTextColor(Palette.subtext0);
 
-        bindKeys(findViewById(R.id.keypad));
+        keypad = findViewById(R.id.keypad);
+        buildKeypad();
         refresh();
     }
 
-    private void bindKeys(ViewGroup keypad) {
-        for (int r = 0; r < keypad.getChildCount(); r++) {
-            View child = keypad.getChildAt(r);
-            if (child instanceof ViewGroup row) {
-                for (int c = 0; c < row.getChildCount(); c++) {
-                    View v = row.getChildAt(c);
-                    if (v instanceof Button b) {
-                        final String tag = (String) b.getTag();
-                        KeySpec spec = tag == null ? null : Keys.get(tag);
-                        if (spec != null) {
-                            KeyFace.bind(b, spec);
-                            b.setOnClickListener(this);
-                            if ("SHIFT".equals(tag)) {
-                                shiftBtn = b;
-                            } else if ("ALPHA".equals(tag)) {
-                                alphaBtn = b;
-                            } else if ("HYP".equals(tag)) {
-                                hypBtn = b;
-                            }
-                        }
-                    }
+    /** Builds (or rebuilds) the keypad from the active family definition. */
+    private void buildKeypad() {
+        keypad.removeAllViews();
+        shiftBtn = null;
+        alphaBtn = null;
+        hypBtn = null;
+        for (List<KeypadFamily.Entry> row : family.rows()) {
+            LinearLayout line = new LinearLayout(this);
+            line.setOrientation(LinearLayout.HORIZONTAL);
+            float weight = KeypadFamily.isNavRow(row) ? 0.85f
+                    : KeypadFamily.isNumericRow(row) ? 1.1f : 1f;
+            keypad.addView(line, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, weight));
+            float weightSum = 0f;
+            for (KeypadFamily.Entry e : row) {
+                weightSum += e.weight();
+            }
+            line.setWeightSum(weightSum);
+            for (KeypadFamily.Entry e : row) {
+                KeySpec spec = Keys.get(e.id());
+                if (spec == null) {
+                    continue;
+                }
+                Button b = new Button(this);
+                b.setGravity(android.view.Gravity.CENTER);
+                b.setMinWidth(0);
+                b.setMinHeight(0);
+                b.setTag(e.id());
+                KeyFace.bind(b, spec, family);
+                b.setOnClickListener(this);
+                b.setBackgroundResource(keyBackground(spec));
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.MATCH_PARENT, e.weight());
+                int m = (int) (4 * getResources().getDisplayMetrics().density);
+                lp.setMargins(m, m, m, m);
+                line.addView(b, lp);
+                if ("SHIFT".equals(e.id())) {
+                    shiftBtn = b;
+                } else if ("ALPHA".equals(e.id())) {
+                    alphaBtn = b;
+                } else if ("HYP".equals(e.id())) {
+                    hypBtn = b;
                 }
             }
         }
+        refreshModifiers();
+    }
+
+    private int keyBackground(KeySpec spec) {
+        return switch (spec.role()) {
+            case EQ -> R.drawable.bg_key_eq;
+            case MOD -> R.drawable.bg_key_round;
+            default -> R.drawable.bg_key;
+        };
     }
 
     @Override
@@ -204,6 +245,18 @@ public class MainActivity extends Activity implements View.OnClickListener {
                 cursor = Math.min(expr.length(), cursor + 1);
                 refresh();
                 return true;
+            case "NAV_UP":
+                replay(true);
+                return true;
+            case "NAV_DOWN":
+                replay(false);
+                return true;
+            case "HIST":
+                shift = false;
+                alpha = false;
+                refreshModifiers();
+                openHistory();
+                return true;
             case "DEL":
                 if (showResult) {
                     startFresh(false);
@@ -218,6 +271,7 @@ public class MainActivity extends Activity implements View.OnClickListener {
                 cursor = 0;
                 showResult = false;
                 lastResult = null;
+                replayIndex = -1;
                 refresh();
                 return true;
             case "EQ":
@@ -339,18 +393,107 @@ public class MainActivity extends Activity implements View.OnClickListener {
     }
 
     private void insert(String token) {
-        expr.insert(cursor, token);
-        cursor += token.length();
+        replayIndex = -1;
+        if (")".equals(token) && cursor < expr.length() && expr.charAt(cursor) == ')') {
+            cursor++;
+            refresh();
+            return;
+        }
+        if (autoCloses(token)) {
+            expr.insert(cursor, token + ")");
+            cursor += token.length();
+        } else {
+            expr.insert(cursor, token);
+            cursor += token.length();
+        }
         refresh();
     }
 
+    /** Named functions/templates (but not a bare bracket) get an auto closing paren. */
+    private static boolean autoCloses(String token) {
+        return token.length() > 1 && token.endsWith("(");
+    }
+
     private void backspace() {
-        if (cursor > 0) {
+        if (cursor <= 0) {
+            return;
+        }
+        replayIndex = -1;
+        if (expr.charAt(cursor - 1) == '(' && cursor < expr.length() && expr.charAt(cursor) == ')') {
+            expr.delete(cursor - 1, cursor + 1);
+            cursor--;
+        } else {
             expr.delete(cursor - 1, cursor);
             cursor--;
-            showResult = false;
-            refresh();
         }
+        showResult = false;
+        refresh();
+    }
+
+    /** Up/down replay over the history list (guide 6.4). Older = up. */
+    private void replay(boolean older) {
+        List<HistoryStore.Entry> es = history.entries();
+        if (es.isEmpty()) {
+            hint("No history yet");
+            return;
+        }
+        if (replayIndex < 0) {
+            if (!older) {
+                return;
+            }
+            replayStash = expr.toString();
+            replayIndex = 0;
+        } else {
+            replayIndex += older ? 1 : -1;
+            if (replayIndex < 0) {
+                replayIndex = -1;
+                expr.setLength(0);
+                expr.append(replayStash);
+                cursor = expr.length();
+                showResult = false;
+                lastResult = null;
+                refresh();
+                return;
+            }
+            if (replayIndex >= es.size()) {
+                replayIndex = es.size() - 1;
+            }
+        }
+        expr.setLength(0);
+        expr.append(es.get(replayIndex).expr());
+        cursor = expr.length();
+        showResult = false;
+        lastResult = null;
+        refresh();
+    }
+
+    private void openHistory() {
+        List<HistoryStore.Entry> es = history.entries();
+        if (es.isEmpty()) {
+            hint("No history yet");
+            return;
+        }
+        String[] labels = new String[es.size()];
+        for (int i = 0; i < es.size(); i++) {
+            HistoryStore.Entry e = es.get(i);
+            labels[i] = e.expr() + (e.result().isEmpty() ? "" : "  =  " + e.result());
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("HISTORY")
+                .setItems(labels, (DialogInterface d, int which) -> {
+                    expr.setLength(0);
+                    expr.append(es.get(which).expr());
+                    cursor = expr.length();
+                    showResult = false;
+                    replayIndex = -1;
+                    refresh();
+                })
+                .setNeutralButton("Clear", (DialogInterface d, int which) -> {
+                    history.clear();
+                    hint("History cleared");
+                })
+                .setNegativeButton("Close", null)
+                .show();
     }
 
     private void evaluate() {
@@ -362,6 +505,8 @@ public class MainActivity extends Activity implements View.OnClickListener {
             Number n = Engine.calculate(s, env);
             lastResult = n;
             showResult = true;
+            replayIndex = -1;
+            history.add(s, format(n));
             settings.persistEnvironment(env);
         } catch (CalcException e) {
             hint(e.getMessage() == null ? CalcException.defaultMessage(e.kind()) : e.getMessage());
@@ -543,10 +688,22 @@ public class MainActivity extends Activity implements View.OnClickListener {
         sd.setChecked(settings.sdMode() == Formatter.Mode.DECIMAL);
         sd.setPadding(0, 24, 0, 0);
 
+        TextView familyLabel = new TextView(this);
+        familyLabel.setText("Keypad family");
+        familyLabel.setPadding(0, 32, 0, 4);
+        List<String> familyNames = new ArrayList<>();
+        for (KeypadFamily f : KeypadFamily.values()) {
+            familyNames.add(f.label());
+        }
+        Spinner familySpinner = spinner(familyNames);
+        familySpinner.setSelection(family.ordinal());
+
         box.addView(units);
         box.addView(digitLabel);
         box.addView(digits);
         box.addView(sd);
+        box.addView(familyLabel);
+        box.addView(familySpinner);
         b.setView(box);
 
         b.setPositiveButton("OK", (DialogInterface d, int which) -> {
@@ -559,6 +716,12 @@ public class MainActivity extends Activity implements View.OnClickListener {
             }
             settings.setDigits(digits.getProgress());
             settings.setSdMode(sd.isChecked() ? Formatter.Mode.DECIMAL : Formatter.Mode.EXACT);
+            KeypadFamily chosen = KeypadFamily.values()[familySpinner.getSelectedItemPosition()];
+            if (chosen != family) {
+                family = chosen;
+                settings.setKeypadFamily(chosen);
+                buildKeypad();
+            }
             settings.persistEnvironment(env);
             env.setDigits(settings.digits());
             refresh();
