@@ -41,7 +41,8 @@ public final class Lexer {
                 case '%' -> out.add(Token.postfix("%", i++));
                 case '°', 'º' -> out.add(Token.postfix("deg", i++));
                 default -> {
-                    if (Character.isDigit(c)) {
+                    if (Character.isDigit(c)
+                            || (c == '.' && i + 1 < src.length() && Character.isDigit(src.charAt(i + 1)))) {
                         out.add(readNumber());
                     } else if (Character.isLetter(c)) {
                         out.add(readIdent());

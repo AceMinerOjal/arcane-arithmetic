@@ -94,10 +94,16 @@ public final class Keys {
     /** Token to insert for the key, given modifier latches. null = no insert. */
     public static String tokenFor(String id, boolean shift, boolean alpha) {
         if (alpha) {
-            return alphaToken(id);
+            String a = alphaToken(id);
+            if (a != null) {
+                return a;
+            }
         }
         if (shift) {
-            return shiftToken(id);
+            String s = shiftToken(id);
+            if (s != null) {
+                return s;
+            }
         }
         return plainToken(id);
     }

@@ -163,7 +163,12 @@ public class MainActivity extends Activity implements View.OnClickListener {
                 refresh();
                 return true;
             case "EQ":
-                shift = false;
+                if (shift) {
+                    shift = false;
+                    settings.setSdMode(Formatter.Mode.DECIMAL);
+                    refreshResult();
+                    return true;
+                }
                 evaluate();
                 return true;
             case "SD":
@@ -180,6 +185,9 @@ public class MainActivity extends Activity implements View.OnClickListener {
                 hint("STO: press letter key");
                 return true;
             case "MPLUS":
+                if (alpha || storeState != 0) {
+                    return false;
+                }
                 if (shift) {
                     memoryAdjust(-1);
                 } else {
@@ -195,9 +203,16 @@ public class MainActivity extends Activity implements View.OnClickListener {
     private void handleModifiersAndTokens(String tag) {
         String letter;
         if (storeState != 0 && (letter = Keys.letterFor(tag)) != null) {
-            Number value = storeState == 1 ? currentValue() : null;
-            if (storeState == 1 && value != null) {
-                env.set(letter, value);
+            if (storeState == 1) {
+                Number value = currentValue();
+                if (value != null) {
+                    env.set(letter, value);
+                }
+            } else {
+                lastResult = env.get(letter);
+                showResult = true;
+                expr.setLength(0);
+                cursor = 0;
             }
             storeState = 0;
             refreshModifiers();
@@ -216,17 +231,14 @@ public class MainActivity extends Activity implements View.OnClickListener {
 
         String token = Keys.tokenFor(tag, shift, alpha);
         if (token == null) {
-            if (alpha) {
-                alpha = false;
-                refreshModifiers();
+            if (shift) {
+                shift = false;
             }
+            refreshModifiers();
             return;
         }
         if (shift) {
             shift = false;
-        }
-        if (alpha && Keys.letterFor(tag) == null) {
-            alpha = false;
         }
         refreshModifiers();
         insert(token);
@@ -271,7 +283,6 @@ public class MainActivity extends Activity implements View.OnClickListener {
         }
         try {
             Number n = Engine.calculate(s, env);
-            env.setResult(n);
             lastResult = n;
             showResult = true;
             settings.persistEnvironment(env);
@@ -282,14 +293,19 @@ public class MainActivity extends Activity implements View.OnClickListener {
     }
 
     private void memoryAdjust(int sign) {
-        Number m = env.get("M");
-        if (lastResult == null) {
-            hint("M∘ : no result");
+        Number v = currentValue();
+        if (v == null) {
+            hint("M∘ : no value");
             return;
         }
-        Number updated = sign > 0 ? m.add(lastResult) : m.sub(lastResult);
+        Number m = env.get("M");
+        Number updated = sign > 0 ? m.add(v) : m.sub(v);
         env.set("M", updated);
         settings.persistEnvironment(env);
+        lastResult = v;
+        showResult = true;
+        expr.setLength(0);
+        cursor = 0;
         refresh();
     }
 
@@ -299,7 +315,7 @@ public class MainActivity extends Activity implements View.OnClickListener {
             return lastResult;
         }
         try {
-            return Engine.calculate(s, env);
+            return Engine.evaluate(s, env);
         } catch (CalcException e) {
             return lastResult;
         }
@@ -317,21 +333,26 @@ public class MainActivity extends Activity implements View.OnClickListener {
     }
 
     private void preview() {
+        if (showResult && lastResult != null) {
+            resultLine.setText("= " + format(lastResult));
+            resultLine.setTextColor(Palette.text);
+            return;
+        }
         String s = expr.toString().trim();
         if (s.isEmpty()) {
-            if (!showResult) {
-                resultLine.setText("");
-            } else if (lastResult != null) {
+            if (lastResult != null) {
                 resultLine.setText("= " + format(lastResult));
+            } else {
+                resultLine.setText("");
             }
             return;
         }
         try {
-            Number n = Engine.calculate(s, env);
+            Number n = Engine.evaluate(s, env);
             resultLine.setText("= " + format(n));
             resultLine.setTextColor(Palette.subtext1);
         } catch (CalcException e) {
-            if (showResult && lastResult != null) {
+            if (lastResult != null && showResult) {
                 resultLine.setText("= " + format(lastResult));
             } else {
                 resultLine.setText("");
@@ -345,6 +366,7 @@ public class MainActivity extends Activity implements View.OnClickListener {
             resultLine.setText("= " + format(lastResult));
             resultLine.setTextColor(Palette.text);
         }
+        renderStatus();
     }
 
     private String format(Number n) {

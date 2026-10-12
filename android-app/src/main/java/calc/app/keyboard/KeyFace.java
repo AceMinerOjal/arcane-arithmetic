@@ -47,7 +47,7 @@ public final class KeyFace {
             int end = next < 0 ? text.length() : next;
             int c = (i == 0 && k.shift() != null && !k.shift().isEmpty()) ? shiftColor
                     : (text.startsWith("α ", i) ? alphaColor : mainColor);
-            if (i == 0 && !k.shift().isEmpty() && k.shift() != null) {
+            if (k.shift() != null && i == 0 && !k.shift().isEmpty()) {
                 s.setSpan(new RelativeSizeSpan(0.62f), i, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
             s.setSpan(new ForegroundColorSpan(c), i, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);

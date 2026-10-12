@@ -99,4 +99,21 @@ class EvaluatorTest {
     void unsetSlotReadsAsZero() {
         assertEquals(0.0, Engine.calculate("X", env()).toDecimal(), TOL);
     }
+
+    @Test
+    void floatingNoiseIsCleaned() {
+        assertEquals(0.5, Engine.calculate("sin(30)", env()).toDecimal(), 0.0);
+        assertEquals(0.5, Engine.calculate("cos(60)", env()).toDecimal(), 0.0);
+        assertEquals(1.0, Engine.calculate("tan(45)", env()).toDecimal(), 0.0);
+        assertEquals(0.3, Engine.calculate("0.1+0.2", env()).toDecimal(), 0.0);
+        assertEquals(0.3, Engine.calculate(".1+.2", env()).toDecimal(), 0.0);
+    }
+
+    @Test
+    void evaluateDoesNotCommitAns() {
+        Environment env = env();
+        Engine.calculate("3+4", env);
+        assertEquals(14.0, Engine.evaluate("Ans*2", env).toDecimal(), TOL);
+        assertEquals(7.0, env.ans().toDecimal(), TOL);
+    }
 }
