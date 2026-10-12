@@ -148,6 +148,11 @@ public class MainActivity extends Activity implements View.OnClickListener {
                     alphaBtn = b;
                 } else if ("HYP".equals(e.id())) {
                     hypBtn = b;
+                } else if ("EQ".equals(e.id())) {
+                    b.setOnLongClickListener(v -> {
+                        openGraph();
+                        return true;
+                    });
                 }
             }
         }
@@ -630,7 +635,8 @@ public class MainActivity extends Activity implements View.OnClickListener {
                 "RATIO",
                 "STAT",
                 "TABLE",
-                "DISTRIBUTION"
+                "DISTRIBUTION",
+                "GRAPH"
         };
         new AlertDialog.Builder(this)
                 .setTitle("MODE")
@@ -645,10 +651,20 @@ public class MainActivity extends Activity implements View.OnClickListener {
                         case 7 -> startActivity(new Intent(this, StatActivity.class));
                         case 8 -> startActivity(new Intent(this, TableActivity.class));
                         case 9 -> startActivity(new Intent(this, DistributionActivity.class));
+                        case 10 -> openGraph();
                         default -> { }
                     }
                 })
                 .show();
+    }
+
+    private void openGraph() {
+        Intent i = new Intent(this, GraphActivity.class);
+        String s = expr.toString().trim();
+        if (!s.isEmpty()) {
+            i.putExtra("expr", s);
+        }
+        startActivity(i);
     }
 
     private void openSettings() {

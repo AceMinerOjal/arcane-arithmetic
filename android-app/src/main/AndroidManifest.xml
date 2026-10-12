@@ -21,5 +21,6 @@
         <activity android:name=".VectorActivity" android:exported="false" android:label="Vector" />
         <activity android:name=".EquationActivity" android:exported="false" android:label="Equation" />
         <activity android:name=".RatioActivity" android:exported="false" android:label="Ratio" />
+        <activity android:name=".GraphActivity" android:exported="false" android:label="Graph" />
     </application>
 </manifest>
