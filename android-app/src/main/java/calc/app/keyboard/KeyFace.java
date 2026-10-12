@@ -19,13 +19,26 @@ public final class KeyFace {
     }
 
     public static void bind(Button b, KeySpec k, KeypadFamily family) {
-        b.setContentDescription(k.id());
+        b.setContentDescription(description(k, family));
         Spannable s = new SpannableString(span(k, family));
         colorize(s, k);
         b.setText(s);
         b.setTextSize(17);
         b.setPadding(2, 0, 2, 0);
         b.setLineSpacing(0.05f, 1.0f);
+    }
+
+    /** Spoken label for screen readers: main function plus SHIFT/ALPHA alternates. */
+    private static String description(KeySpec k, KeypadFamily family) {
+        StringBuilder d = new StringBuilder(mainLabel(k, family));
+        String shift = shiftLabel(k, family);
+        if (shift != null && !shift.isEmpty()) {
+            d.append(", shift ").append(shift);
+        }
+        if (k.alpha() != null && !k.alpha().isEmpty()) {
+            d.append(", alpha ").append(k.alpha());
+        }
+        return d.toString();
     }
 
     private static String span(KeySpec k, KeypadFamily family) {

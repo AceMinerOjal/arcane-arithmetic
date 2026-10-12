@@ -168,19 +168,20 @@ public class GraphActivity extends Activity {
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setBackgroundColor(Palette.mantle);
         String[][] buttons = {
-                {"+", "zoom in"}, {"-", "zoom out"}, {"Grid", "grid"},
-                {"\u21ba", "reset"}, {"\u2318", "box zoom"}, {"\u25c9", "trace"},
-                {"Table", "table"}, {"Analyze", "analyze"},
-                {"Export", "export"}, {"Share", "share"}
+                {"+", "Zoom in"}, {"-", "Zoom out"}, {"Grid", "Toggle grid"},
+                {"\u21ba", "Reset view"}, {"\u2318", "Box zoom"}, {"\u25c9", "Trace"},
+                {"Table", "Table of values"}, {"Analyze", "Analyze graph"},
+                {"Export", "Export PNG"}, {"Share", "Share graph"}
         };
         for (String[] b : buttons) {
             Button btn = new Button(this);
             btn.setText(b[0]);
+            btn.setContentDescription(b[1]);
             btn.setAllCaps(false);
             btn.setTextColor(Palette.text);
             btn.setTextSize(12);
             btn.setMinWidth(0);
-            btn.setMinHeight(0);
+            btn.setMinHeight(dp(48));
             btn.setBackgroundColor(Color.TRANSPARENT);
             btn.setOnClickListener(v -> onToolbar(b[0]));
             bar.addView(btn, new LinearLayout.LayoutParams(0,
@@ -241,6 +242,7 @@ public class GraphActivity extends Activity {
 
         android.widget.CheckBox vis = new android.widget.CheckBox(this);
         vis.setChecked(true);
+        vis.setContentDescription("Show plot");
         vis.setButtonTintList(android.content.res.ColorStateList.valueOf(Palette.mauve));
         vis.setOnCheckedChangeListener((b, on) -> {
             row.visible = on;
@@ -261,10 +263,12 @@ public class GraphActivity extends Activity {
 
         Button del = new Button(this);
         del.setText("\u2715");
+        del.setContentDescription("Delete plot");
         del.setAllCaps(false);
         del.setTextColor(Palette.peach);
         del.setBackgroundColor(Color.TRANSPARENT);
         del.setMinWidth(0);
+        del.setMinHeight(dp(48));
         del.setOnClickListener(v -> {
             plots.remove(row);
             plotRows.removeView(box);
@@ -275,6 +279,7 @@ public class GraphActivity extends Activity {
         box.addView(line1);
 
         row.input = edit("");
+        row.input.setContentDescription("Plot expression");
         row.input.setHint("input  e.g.  x^2  |  y=x^2  |  x^2+y^2=9  |  y<x^2  |  r=2cos(2\u03b8)  |  (sin(t),cos(t))");
         row.input.setText(raw);
         row.input.addTextChangedListener(watch());
@@ -341,6 +346,7 @@ public class GraphActivity extends Activity {
 
         EditText name = edit("");
         name.setText(s.name);
+        name.setContentDescription("Slider name");
         name.setInputType(InputType.TYPE_CLASS_TEXT);
         name.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence c, int a, int b, int d) { }
@@ -357,8 +363,11 @@ public class GraphActivity extends Activity {
         value.setTextColor(Palette.text);
         value.setPadding(dp(8), 0, 0, 0);
         value.setText(fmt(s.value));
+        value.setContentDescription("Slider value, tap to type");
+        value.setMinHeight(dp(48));
         SeekBar seek = new SeekBar(this);
         seek.setMax(400);
+        seek.setContentDescription("Slider " + s.name);
         seek.setProgress(valueToProgress(s.value));
         value.setOnClickListener(v -> {
             EditText in = new EditText(GraphActivity.this);
@@ -744,7 +753,7 @@ public class GraphActivity extends Activity {
         b.setBackgroundColor(Color.TRANSPARENT);
         b.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         b.setMinWidth(0);
-        b.setMinHeight(0);
+        b.setMinHeight(dp(48));
         return b;
     }
 

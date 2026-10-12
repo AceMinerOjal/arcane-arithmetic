@@ -551,6 +551,7 @@ public class MainActivity extends Activity implements View.OnClickListener {
     private void refresh() {
         String s = expr.toString();
         DisplayNode tree = DisplayBuilder.build(s);
+        exprLine.setContentDescription(s.isEmpty() ? "Expression, empty" : "Expression " + s);
         exprLine.setContent(tree, cursor, s.length());
         preview();
         renderStatus();
@@ -585,6 +586,7 @@ public class MainActivity extends Activity implements View.OnClickListener {
     private void showResultLine(String value, int color) {
         String linear = "= " + value.replace("×10^", "E");
         resultLine.setTextColor(color);
+        resultLine.setContentDescription("Result " + value);
         resultLine.setContent(DisplayBuilder.build(linear), -1, linear.length());
     }
 

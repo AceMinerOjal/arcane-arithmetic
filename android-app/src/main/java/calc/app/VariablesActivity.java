@@ -117,9 +117,10 @@ public class VariablesActivity extends Activity {
 
         Button edit = new Button(this);
         edit.setText("Edit");
+        edit.setContentDescription("Edit " + name);
         edit.setAllCaps(false);
         edit.setMinWidth(0);
-        edit.setMinHeight(0);
+        edit.setMinHeight(dp(48));
         edit.setTextColor(Palette.green);
         edit.setBackgroundColor(android.graphics.Color.TRANSPARENT);
         edit.setOnClickListener(v -> editDialog(name, value));
@@ -131,6 +132,8 @@ public class VariablesActivity extends Activity {
             toast("Cleared " + name);
             return true;
         });
+        row.setContentDescription(name + " = "
+                + (value == null ? "unset" : format(value)));
 
         list.addView(row, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
