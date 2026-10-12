@@ -20,7 +20,8 @@
     <LinearLayout
         android:id="@+id/display_card"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="0dp"
+        android:layout_weight="1"
         android:orientation="vertical"
         android:padding="12dp"
         android:layout_marginBottom="8dp"
@@ -30,12 +31,13 @@
             android:id="@+id/expr_line"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:minHeight="48dp" />
+            android:minHeight="40dp" />
 
         <calc.app.view.MathView
             android:id="@+id/result_line"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
+            android:layout_height="0dp"
+            android:layout_weight="1" />
 
         <TextView
             android:id="@+id/hint_line"
@@ -51,7 +53,7 @@
         android:id="@+id/keypad"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1"
+        android:layout_weight="3"
         android:orientation="vertical">
 
         <!-- 991EX-style modifier / navigation row (rounded keys) -->
