@@ -38,7 +38,7 @@ public class StatActivity extends Activity {
     private EditText predictInput;
     private TextView results;
 
-    private static final String[] TYPES = {
+    static final String[] TYPES = {
             "1-Variable",
             "y=a+bx",
             "y=a+bx+cx²",

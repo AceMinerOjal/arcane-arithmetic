@@ -636,7 +636,8 @@ public class MainActivity extends Activity implements View.OnClickListener {
                 "STAT",
                 "TABLE",
                 "DISTRIBUTION",
-                "GRAPH"
+                "GRAPH",
+                "VARIABLES"
         };
         new AlertDialog.Builder(this)
                 .setTitle("MODE")
@@ -652,6 +653,7 @@ public class MainActivity extends Activity implements View.OnClickListener {
                         case 8 -> startActivity(new Intent(this, TableActivity.class));
                         case 9 -> startActivity(new Intent(this, DistributionActivity.class));
                         case 10 -> openGraph();
+                        case 11 -> startActivity(new Intent(this, VariablesActivity.class));
                         default -> { }
                     }
                 })
