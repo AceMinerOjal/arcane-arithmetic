@@ -3,6 +3,7 @@ package calc.app;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.DialogInterface;
+import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.os.Bundle;
 import android.text.InputType;
@@ -177,6 +178,12 @@ public class MainActivity extends Activity implements View.OnClickListener {
                 alpha = false;
                 refreshModifiers();
                 openSettings();
+                return true;
+            case "MODE":
+                shift = false;
+                alpha = false;
+                refreshModifiers();
+                openModePicker();
                 return true;
             case "NAV_LEFT":
                 if (showResult) {
@@ -461,6 +468,21 @@ public class MainActivity extends Activity implements View.OnClickListener {
 
     private void hint(String text) {
         hintLine.setText(text);
+    }
+
+    private void openModePicker() {
+        String[] modes = {"COMPUTE (current)", "STAT", "TABLE", "DISTRIBUTION"};
+        new AlertDialog.Builder(this)
+                .setTitle("MODE")
+                .setItems(modes, (DialogInterface d, int which) -> {
+                    switch (which) {
+                        case 1 -> startActivity(new Intent(this, StatActivity.class));
+                        case 2 -> startActivity(new Intent(this, TableActivity.class));
+                        case 3 -> startActivity(new Intent(this, DistributionActivity.class));
+                        default -> { }
+                    }
+                })
+                .show();
     }
 
     private void openSettings() {

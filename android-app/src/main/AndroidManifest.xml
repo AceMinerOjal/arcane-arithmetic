@@ -12,5 +12,8 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name=".StatActivity" android:exported="false" android:label="Statistics" />
+        <activity android:name=".TableActivity" android:exported="false" android:label="Table" />
+        <activity android:name=".DistributionActivity" android:exported="false" android:label="Distribution" />
     </application>
 </manifest>

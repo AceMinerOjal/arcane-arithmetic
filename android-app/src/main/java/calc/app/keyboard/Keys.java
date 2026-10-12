@@ -21,6 +21,7 @@ public final class Keys {
         put("NAV_LEFT", "◀", null, null, KeySpec.Role.NAV);
         put("NAV_RIGHT", "▶", null, null, KeySpec.Role.NAV);
         put("SETUP", "SETUP", "MENU", null, KeySpec.Role.MOD);
+        put("MODE", "MODE", null, null, KeySpec.Role.MOD);
 
         put("FRAC", "a/b", null, null, KeySpec.Role.FN);
         put("SQRT", "√", "∛", null, KeySpec.Role.FN);

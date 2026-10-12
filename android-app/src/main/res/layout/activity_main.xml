@@ -81,6 +81,7 @@
                 <Button android:tag="NAV_LEFT" style="@style/Key" android:background="@drawable/bg_key_round" />
                 <Button android:tag="NAV_RIGHT" style="@style/Key" android:background="@drawable/bg_key_round" />
                 <Button android:tag="SETUP" style="@style/Key" android:background="@drawable/bg_key_round" />
+                <Button android:tag="MODE" style="@style/Key" android:background="@drawable/bg_key_round" />
             </LinearLayout>
 
             <!-- Function row 1: fraction / powers / logs -->
