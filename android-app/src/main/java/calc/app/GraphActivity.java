@@ -321,7 +321,7 @@ public class GraphActivity extends Activity {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
             @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
             @Override public void afterTextChanged(Editable s) {
-                recompile();
+                scheduleRecompile();
             }
         };
     }
@@ -347,7 +347,7 @@ public class GraphActivity extends Activity {
             @Override public void onTextChanged(CharSequence c, int a, int b, int d) { }
             @Override public void afterTextChanged(Editable e) {
                 s.name = e.toString().trim();
-                recompile();
+                scheduleRecompile();
             }
         });
         head.addView(name, new LinearLayout.LayoutParams(dp(48),
@@ -430,10 +430,31 @@ public class GraphActivity extends Activity {
 
     // --------------------------------------------------------------- compile
 
+    private final android.os.Handler ui =
+            new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable recompileTask = this::recompile;
+    private String lastSignature = "";
+
+    /**
+     * Debounced entry point used by the text watchers: typing schedules a single
+     * recompile after a short idle instead of re-sampling the (expensive)
+     * implicit/inequality grids on every keystroke.
+     */
+    private void scheduleRecompile() {
+        ui.removeCallbacks(recompileTask);
+        ui.postDelayed(recompileTask, 140);
+    }
+
     private void recompile() {
+        ui.removeCallbacks(recompileTask);
         if (recompiling) {
             return;
         }
+        String signature = signature();
+        if (signature.equals(lastSignature)) {
+            return;
+        }
+        lastSignature = signature;
         recompiling = true;
         try {
             env.setAngleUnit(settings.angleUnit());
@@ -452,6 +473,19 @@ public class GraphActivity extends Activity {
         } finally {
             recompiling = false;
         }
+    }
+
+    /** Cheap change key so identical consecutive compiles are skipped. */
+    private String signature() {
+        StringBuilder b = new StringBuilder(settings.angleUnit().name());
+        for (Slider s : sliders) {
+            b.append('|').append(s.name).append('=').append(s.value);
+        }
+        for (PlotRow row : plots) {
+            b.append('|').append(row.visible ? '1' : '0').append(row.colorIndex)
+                    .append(':').append(row.input.getText());
+        }
+        return b.toString();
     }
 
     private GraphSeries build(PlotRow row) {
