@@ -15,5 +15,11 @@
         <activity android:name=".StatActivity" android:exported="false" android:label="Statistics" />
         <activity android:name=".TableActivity" android:exported="false" android:label="Table" />
         <activity android:name=".DistributionActivity" android:exported="false" android:label="Distribution" />
+        <activity android:name=".BaseNActivity" android:exported="false" android:label="Base-N" />
+        <activity android:name=".ComplexActivity" android:exported="false" android:label="Complex" />
+        <activity android:name=".MatrixActivity" android:exported="false" android:label="Matrix" />
+        <activity android:name=".VectorActivity" android:exported="false" android:label="Vector" />
+        <activity android:name=".EquationActivity" android:exported="false" android:label="Equation" />
+        <activity android:name=".RatioActivity" android:exported="false" android:label="Ratio" />
     </application>
 </manifest>

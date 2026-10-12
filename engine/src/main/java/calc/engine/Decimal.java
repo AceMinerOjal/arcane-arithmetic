@@ -20,11 +20,21 @@ public final class Decimal implements Number {
         return value;
     }
 
-    @Override public Number add(Number o) { return Numbers.checked(value + o.toDecimal()); }
-    @Override public Number sub(Number o) { return Numbers.checked(value - o.toDecimal()); }
-    @Override public Number mul(Number o) { return Numbers.checked(value * o.toDecimal()); }
-    @Override public Number div(Number o) { return Numbers.checked(value / o.toDecimal()); }
-    @Override public Number pow(Number o) { return Numbers.checked(Math.pow(value, o.toDecimal())); }
+    @Override public Number add(Number o) {
+        return o instanceof Complex ? Complex.of(this).add(o) : Numbers.checked(value + o.toDecimal());
+    }
+    @Override public Number sub(Number o) {
+        return o instanceof Complex ? Complex.of(this).sub(o) : Numbers.checked(value - o.toDecimal());
+    }
+    @Override public Number mul(Number o) {
+        return o instanceof Complex ? Complex.of(this).mul(o) : Numbers.checked(value * o.toDecimal());
+    }
+    @Override public Number div(Number o) {
+        return o instanceof Complex ? Complex.of(this).div(o) : Numbers.checked(value / o.toDecimal());
+    }
+    @Override public Number pow(Number o) {
+        return o instanceof Complex ? Complex.of(this).pow(o) : Numbers.checked(Math.pow(value, o.toDecimal()));
+    }
     @Override public Number neg() { return Numbers.checked(-value); }
 
     @Override public double toDecimal() { return value; }

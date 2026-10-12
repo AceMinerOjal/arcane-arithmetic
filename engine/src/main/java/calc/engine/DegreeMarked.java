@@ -28,7 +28,12 @@ public final class DegreeMarked implements Number {
     @Override public Number pow(Number o) { return toRadians().pow(o); }
     @Override public Number neg() { return new DegreeMarked(degrees.neg()); }
 
-    @Override public double toDecimal() { return toRadians().toDecimal(); }
+    @Override public double toDecimal() {
+        if (degrees instanceof Complex) {
+            throw new CalcException(CalcException.Kind.MATH, "Math ERROR");
+        }
+        return toRadians().toDecimal();
+    }
     @Override public boolean isExact() { return false; }
     @Override public boolean isZero() { return degrees.isZero(); }
     @Override public int signum() { return degrees.signum(); }

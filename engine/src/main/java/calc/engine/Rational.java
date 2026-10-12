@@ -36,6 +36,37 @@ public final class Rational implements Number {
         return new Rational(BigInteger.valueOf(num), ONE);
     }
 
+    /** Exact faction from a decimal double; {@code 0.5 -> 1/2}. */
+    public static Rational of(double v) {
+        if (Double.isNaN(v) || Double.isInfinite(v)) {
+            throw new CalcException(CalcException.Kind.MATH, "Math ERROR");
+        }
+        BigDecimal bd = new BigDecimal(Double.toString(v)).stripTrailingZeros();
+        int s = bd.scale();
+        BigInteger n = bd.unscaledValue();
+        BigInteger d = ONE;
+        if (s > 0) {
+            d = BigInteger.TEN.pow(s);
+        } else if (s < 0) {
+            n = n.multiply(BigInteger.TEN.pow(-s));
+        }
+        return new Rational(n, d);
+    }
+
+    /** Views a real {@link Number} as an exact fraction (Complex not allowed). */
+    public static Rational of(Number v) {
+        return v instanceof Rational r ? r : of(v.toDecimal());
+    }
+
+    /** True when the fraction has a denominator of 1 and fits a {@code long}. */
+    public boolean isLong() {
+        return isInteger() && num.bitLength() < 63;
+    }
+
+    public long longValue() {
+        return num.longValueExact();
+    }
+
     public static Rational parse(String text) {
         int slash = text.indexOf('/');
         if (slash < 0) {
@@ -53,6 +84,9 @@ public final class Rational implements Number {
     }
 
     @Override public Number add(Number o) {
+        if (o instanceof Complex) {
+            return Complex.of(this).add(o);
+        }
         if (o instanceof Rational s) {
             return r(num.multiply(s.den).add(s.num.multiply(den)), den.multiply(s.den));
         }
@@ -60,6 +94,9 @@ public final class Rational implements Number {
     }
 
     @Override public Number sub(Number o) {
+        if (o instanceof Complex) {
+            return Complex.of(this).sub(o);
+        }
         if (o instanceof Rational s) {
             return r(num.multiply(s.den).subtract(s.num.multiply(den)), den.multiply(s.den));
         }
@@ -67,6 +104,9 @@ public final class Rational implements Number {
     }
 
     @Override public Number mul(Number o) {
+        if (o instanceof Complex) {
+            return Complex.of(this).mul(o);
+        }
         if (o instanceof Rational s) {
             return r(num.multiply(s.num), den.multiply(s.den));
         }
@@ -74,6 +114,9 @@ public final class Rational implements Number {
     }
 
     @Override public Number div(Number o) {
+        if (o instanceof Complex) {
+            return Complex.of(this).div(o);
+        }
         if (o instanceof Rational s) {
             if (s.isZero()) {
                 throw new CalcException(CalcException.Kind.MATH, "Math ERROR");
@@ -88,6 +131,9 @@ public final class Rational implements Number {
     }
 
     @Override public Number pow(Number o) {
+        if (o instanceof Complex) {
+            return Complex.of(this).pow(o);
+        }
         if (o instanceof Rational ex && ex.isInteger() && ex.num.abs().compareTo(MAX_EXP) <= 0) {
             long e = ex.num.longValueExact();
             if (e >= 0) {

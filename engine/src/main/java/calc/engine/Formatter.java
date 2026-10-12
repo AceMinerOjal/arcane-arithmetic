@@ -24,6 +24,9 @@ public final class Formatter {
 
     /** Renders {@code n} for display. {@code digits} = fractional digits (0 = no rounding). */
     public static String format(Number n, int digits, Mode mode) {
+        if (n instanceof Complex c) {
+            return formatComplex(c, digits);
+        }
         if (n instanceof Rational r) {
             if (r.isInteger()) {
                 return r.numerator().toString();
@@ -38,6 +41,24 @@ public final class Formatter {
     /** Renders a plain double with the same digit/rounding rules. */
     public static String format(double d, int digits, Mode mode) {
         return decimal(d, digits);
+    }
+
+    /** Renders a complex value as {@code a+bi} / {@code a-bi} / {@code bi}. */
+    public static String formatComplex(Complex c, int digits) {
+        double re = c.re();
+        double im = c.im();
+        if (im == 0.0) {
+            return decimal(re, digits);
+        }
+        if (re == 0.0) {
+            if (im == 1.0) return "i";
+            if (im == -1.0) return "-i";
+            return decimal(im, digits) + "i";
+        }
+        String sign = im < 0 ? "-" : "+";
+        double a = Math.abs(im);
+        String mag = a == 1.0 ? "" : decimal(a, digits);
+        return decimal(re, digits) + sign + mag + "i";
     }
 
     private static String decimal(double d, int digits) {

@@ -5,7 +5,7 @@ package calc.engine;
  * Implementations: {@link Decimal} (double carrier), {@link Rational} (exact
  * fraction) and {@link DegreeMarked} (a literal carrying the degree sign).
  */
-public sealed interface Number permits Decimal, Rational, DegreeMarked {
+public sealed interface Number permits Decimal, Rational, DegreeMarked, Complex {
 
     Number add(Number other);
 

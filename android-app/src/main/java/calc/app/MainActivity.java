@@ -475,14 +475,31 @@ public class MainActivity extends Activity implements View.OnClickListener {
     }
 
     private void openModePicker() {
-        String[] modes = {"COMPUTE (current)", "STAT", "TABLE", "DISTRIBUTION"};
+        String[] modes = {
+                "COMPUTE (current)",
+                "COMPLEX",
+                "BASE-N",
+                "MATRIX",
+                "VECTOR",
+                "EQUATION",
+                "RATIO",
+                "STAT",
+                "TABLE",
+                "DISTRIBUTION"
+        };
         new AlertDialog.Builder(this)
                 .setTitle("MODE")
                 .setItems(modes, (DialogInterface d, int which) -> {
                     switch (which) {
-                        case 1 -> startActivity(new Intent(this, StatActivity.class));
-                        case 2 -> startActivity(new Intent(this, TableActivity.class));
-                        case 3 -> startActivity(new Intent(this, DistributionActivity.class));
+                        case 1 -> startActivity(new Intent(this, ComplexActivity.class));
+                        case 2 -> startActivity(new Intent(this, BaseNActivity.class));
+                        case 3 -> startActivity(new Intent(this, MatrixActivity.class));
+                        case 4 -> startActivity(new Intent(this, VectorActivity.class));
+                        case 5 -> startActivity(new Intent(this, EquationActivity.class));
+                        case 6 -> startActivity(new Intent(this, RatioActivity.class));
+                        case 7 -> startActivity(new Intent(this, StatActivity.class));
+                        case 8 -> startActivity(new Intent(this, TableActivity.class));
+                        case 9 -> startActivity(new Intent(this, DistributionActivity.class));
                         default -> { }
                     }
                 })
