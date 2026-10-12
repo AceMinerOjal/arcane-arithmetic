@@ -25,6 +25,7 @@ import android.widget.TextView;
 import calc.app.keyboard.KeyFace;
 import calc.app.keyboard.KeySpec;
 import calc.app.keyboard.Keys;
+import calc.app.view.MathView;
 import calc.app.view.Palette;
 import calc.engine.Angles;
 import calc.engine.CalcException;
@@ -34,6 +35,8 @@ import calc.engine.Environment;
 import calc.engine.Formatter;
 import calc.engine.Number;
 import calc.engine.Units;
+import calc.engine.display.DisplayBuilder;
+import calc.engine.display.DisplayNode;
 import calc.engine.steps.Step;
 import calc.engine.steps.StepRecorder;
 import calc.engine.steps.StepSolver;
@@ -60,8 +63,8 @@ public class MainActivity extends Activity implements View.OnClickListener {
     private int storeState; // 0 none, 1 STO, 2 RCL
     private Number lastResult;
 
-    private TextView exprLine;
-    private TextView resultLine;
+    private MathView exprLine;
+    private MathView resultLine;
     private TextView hintLine;
     private TextView statusLine;
     private Button shiftBtn;
@@ -82,7 +85,9 @@ public class MainActivity extends Activity implements View.OnClickListener {
         hintLine = findViewById(R.id.hint_line);
         statusLine = findViewById(R.id.status_line);
         exprLine.setTextColor(Palette.subtext1);
+        exprLine.setTextSizeSp(20f);
         resultLine.setTextColor(Palette.text);
+        resultLine.setTextSizeSp(44f);
         hintLine.setTextColor(Palette.peach);
         statusLine.setTextColor(Palette.subtext0);
 
@@ -394,49 +399,48 @@ public class MainActivity extends Activity implements View.OnClickListener {
     }
 
     private void refresh() {
-        String text = expr.length() == 0 ? "▏" : caretText();
-        exprLine.setText(text);
+        String s = expr.toString();
+        DisplayNode tree = DisplayBuilder.build(s);
+        exprLine.setContent(tree, cursor, s.length());
         preview();
         renderStatus();
     }
 
-    private String caretText() {
-        return expr.substring(0, cursor) + "▏" + expr.substring(cursor);
-    }
-
     private void preview() {
         if (showResult && lastResult != null) {
-            resultLine.setText("= " + format(lastResult));
-            resultLine.setTextColor(Palette.text);
+            showResultLine(format(lastResult), Palette.text);
             return;
         }
         String s = expr.toString().trim();
         if (s.isEmpty()) {
             if (lastResult != null) {
-                resultLine.setText("= " + format(lastResult));
+                showResultLine(format(lastResult), Palette.text);
             } else {
-                resultLine.setText("");
+                resultLine.setContent(DisplayBuilder.build(""), -1, 0);
             }
             return;
         }
         try {
             Number n = Engine.evaluate(s, env);
-            resultLine.setText("= " + format(n));
-            resultLine.setTextColor(Palette.subtext1);
+            showResultLine(format(n), Palette.subtext1);
         } catch (CalcException e) {
             if (lastResult != null && showResult) {
-                resultLine.setText("= " + format(lastResult));
+                showResultLine(format(lastResult), Palette.subtext1);
             } else {
-                resultLine.setText("");
+                resultLine.setContent(DisplayBuilder.build(""), -1, 0);
             }
-            resultLine.setTextColor(Palette.subtext1);
         }
+    }
+
+    private void showResultLine(String value, int color) {
+        String linear = "= " + value.replace("×10^", "E");
+        resultLine.setTextColor(color);
+        resultLine.setContent(DisplayBuilder.build(linear), -1, linear.length());
     }
 
     private void refreshResult() {
         if (lastResult != null) {
-            resultLine.setText("= " + format(lastResult));
-            resultLine.setTextColor(Palette.text);
+            showResultLine(format(lastResult), Palette.text);
         }
         renderStatus();
     }

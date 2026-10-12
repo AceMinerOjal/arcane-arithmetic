@@ -1,184 +1,176 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:orientation="vertical"
     android:background="@color/base"
-    android:fillViewport="true"
-    android:overScrollMode="never">
+    android:padding="8dp">
+
+    <TextView
+        android:id="@+id/status_line"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingLeft="6dp"
+        android:paddingRight="6dp"
+        android:paddingBottom="4dp"
+        android:textColor="@color/subtext0"
+        android:textSize="11sp"
+        android:fontFamily="monospace" />
 
     <LinearLayout
+        android:id="@+id/display_card"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="10dp">
+        android:padding="12dp"
+        android:layout_marginBottom="8dp"
+        android:background="@drawable/bg_display">
+
+        <calc.app.view.MathView
+            android:id="@+id/expr_line"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp" />
+
+        <calc.app.view.MathView
+            android:id="@+id/result_line"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
 
         <TextView
-            android:id="@+id/status_line"
+            android:id="@+id/hint_line"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:paddingLeft="6dp"
-            android:paddingRight="6dp"
-            android:paddingBottom="4dp"
-            android:textColor="@color/subtext0"
-            android:textSize="11sp"
+            android:gravity="end"
+            android:textColor="@color/peach"
+            android:textSize="13sp"
             android:fontFamily="monospace" />
+    </LinearLayout>
 
+    <LinearLayout
+        android:id="@+id/keypad"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <!-- 991EX-style modifier / navigation row (rounded keys) -->
         <LinearLayout
-            android:id="@+id/display_card"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:padding="16dp"
-            android:layout_marginBottom="12dp"
-            android:background="@drawable/bg_display">
+            android:layout_height="0dp"
+            android:layout_weight="0.85"
+            android:orientation="horizontal">
+            <Button android:tag="SHIFT" style="@style/Key" android:background="@drawable/bg_key_round" />
+            <Button android:tag="ALPHA" style="@style/Key" android:background="@drawable/bg_key_round" />
+            <Button android:tag="HYP" style="@style/Key" android:background="@drawable/bg_key_round" />
+            <Button android:tag="NAV_LEFT" style="@style/Key" android:background="@drawable/bg_key_round" />
+            <Button android:tag="NAV_RIGHT" style="@style/Key" android:background="@drawable/bg_key_round" />
+            <Button android:tag="SETUP" style="@style/Key" android:background="@drawable/bg_key_round" />
+            <Button android:tag="MODE" style="@style/Key" android:background="@drawable/bg_key_round" />
+        </LinearLayout>
 
-            <TextView
-                android:id="@+id/expr_line"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:maxLines="2"
-                android:ellipsize="start"
-                android:gravity="end"
-                android:minHeight="54dp"
-                android:textColor="@color/subtext1"
-                android:textSize="20sp"
-                android:fontFamily="monospace" />
+        <!-- Function row 1: fraction / powers / logs -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:orientation="horizontal">
+            <Button android:tag="FRAC" style="@style/Key" />
+            <Button android:tag="SQRT" style="@style/Key" />
+            <Button android:tag="SQR" style="@style/Key" />
+            <Button android:tag="POW" style="@style/Key" />
+            <Button android:tag="LOG" style="@style/Key" />
+            <Button android:tag="LN" style="@style/Key" />
+        </LinearLayout>
 
-            <TextView
-                android:id="@+id/result_line"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="end"
-                android:textColor="@color/text"
-                android:textSize="44sp"
-                android:fontFamily="monospace"
-                android:includeFontPadding="false" />
+        <!-- Function row 2: trig / inverse / factorial / degree -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:orientation="horizontal">
+            <Button android:tag="NEG" style="@style/Key" />
+            <Button android:tag="DMS" style="@style/Key" />
+            <Button android:tag="INV" style="@style/Key" />
+            <Button android:tag="SIN" style="@style/Key" />
+            <Button android:tag="COS" style="@style/Key" />
+            <Button android:tag="TAN" style="@style/Key" />
+        </LinearLayout>
 
-            <TextView
-                android:id="@+id/hint_line"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="end"
-                android:textColor="@color/peach"
-                android:textSize="13sp"
-                android:fontFamily="monospace" />
+        <!-- Function row 3: store / variable / parens / S<->D / memory -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:orientation="horizontal">
+            <Button android:tag="STO" style="@style/Key" />
+            <Button android:tag="X" style="@style/Key" />
+            <Button android:tag="LP" style="@style/Key" />
+            <Button android:tag="RP" style="@style/Key" />
+            <Button android:tag="SD" style="@style/Key" />
+            <Button android:tag="MPLUS" style="@style/Key" />
+        </LinearLayout>
+
+        <!-- Calculus / steps row (M4 parity: ∫ Σ Π d/dx, Tales steps) -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:orientation="horizontal">
+            <Button android:tag="INTEGRAL" style="@style/Key" />
+            <Button android:tag="SIGMA" style="@style/Key" />
+            <Button android:tag="PROD" style="@style/Key" />
+            <Button android:tag="DIFF" style="@style/Key" />
+            <Button android:tag="STEPS" style="@style/Key" />
+        </LinearLayout>
+
+        <!-- Number grid -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1.1"
+            android:orientation="horizontal">
+            <Button android:tag="7" style="@style/Key" />
+            <Button android:tag="8" style="@style/Key" />
+            <Button android:tag="9" style="@style/Key" />
+            <Button android:tag="DEL" style="@style/Key" />
+            <Button android:tag="AC" style="@style/Key" />
         </LinearLayout>
 
         <LinearLayout
-            android:id="@+id/keypad"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical">
+            android:layout_height="0dp"
+            android:layout_weight="1.1"
+            android:orientation="horizontal">
+            <Button android:tag="4" style="@style/Key" />
+            <Button android:tag="5" style="@style/Key" />
+            <Button android:tag="6" style="@style/Key" />
+            <Button android:tag="MUL" style="@style/Key" />
+            <Button android:tag="DIV" style="@style/Key" />
+        </LinearLayout>
 
-            <!-- 991EX-style modifier / navigation row (rounded keys) -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="44dp"
-                android:orientation="horizontal">
-                <Button android:tag="SHIFT" style="@style/Key" android:background="@drawable/bg_key_round" />
-                <Button android:tag="ALPHA" style="@style/Key" android:background="@drawable/bg_key_round" />
-                <Button android:tag="HYP" style="@style/Key" android:background="@drawable/bg_key_round" />
-                <Button android:tag="NAV_LEFT" style="@style/Key" android:background="@drawable/bg_key_round" />
-                <Button android:tag="NAV_RIGHT" style="@style/Key" android:background="@drawable/bg_key_round" />
-                <Button android:tag="SETUP" style="@style/Key" android:background="@drawable/bg_key_round" />
-                <Button android:tag="MODE" style="@style/Key" android:background="@drawable/bg_key_round" />
-            </LinearLayout>
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1.1"
+            android:orientation="horizontal">
+            <Button android:tag="1" style="@style/Key" />
+            <Button android:tag="2" style="@style/Key" />
+            <Button android:tag="3" style="@style/Key" />
+            <Button android:tag="ADD" style="@style/Key" />
+            <Button android:tag="SUB" style="@style/Key" />
+        </LinearLayout>
 
-            <!-- Function row 1: fraction / powers / logs -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="48dp"
-                android:orientation="horizontal">
-                <Button android:tag="FRAC" style="@style/Key" />
-                <Button android:tag="SQRT" style="@style/Key" />
-                <Button android:tag="SQR" style="@style/Key" />
-                <Button android:tag="POW" style="@style/Key" />
-                <Button android:tag="LOG" style="@style/Key" />
-                <Button android:tag="LN" style="@style/Key" />
-            </LinearLayout>
-
-            <!-- Function row 2: trig / inverse / factorial / degree -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="48dp"
-                android:orientation="horizontal">
-                <Button android:tag="NEG" style="@style/Key" />
-                <Button android:tag="DMS" style="@style/Key" />
-                <Button android:tag="INV" style="@style/Key" />
-                <Button android:tag="SIN" style="@style/Key" />
-                <Button android:tag="COS" style="@style/Key" />
-                <Button android:tag="TAN" style="@style/Key" />
-            </LinearLayout>
-
-            <!-- Function row 3: store / variable / parens / S<->D / memory -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="48dp"
-                android:orientation="horizontal">
-                <Button android:tag="STO" style="@style/Key" />
-                <Button android:tag="X" style="@style/Key" />
-                <Button android:tag="LP" style="@style/Key" />
-                <Button android:tag="RP" style="@style/Key" />
-                <Button android:tag="SD" style="@style/Key" />
-                <Button android:tag="MPLUS" style="@style/Key" />
-            </LinearLayout>
-
-            <!-- Calculus / steps row (M4 parity: ∫ Σ Π d/dx, Tales steps) -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="48dp"
-                android:orientation="horizontal">
-                <Button android:tag="INTEGRAL" style="@style/Key" />
-                <Button android:tag="SIGMA" style="@style/Key" />
-                <Button android:tag="PROD" style="@style/Key" />
-                <Button android:tag="DIFF" style="@style/Key" />
-                <Button android:tag="STEPS" style="@style/Key" />
-            </LinearLayout>
-
-            <!-- Number grid -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="54dp"
-                android:orientation="horizontal">
-                <Button android:tag="7" style="@style/Key" />
-                <Button android:tag="8" style="@style/Key" />
-                <Button android:tag="9" style="@style/Key" />
-                <Button android:tag="DEL" style="@style/Key" />
-                <Button android:tag="AC" style="@style/Key" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="54dp"
-                android:orientation="horizontal">
-                <Button android:tag="4" style="@style/Key" />
-                <Button android:tag="5" style="@style/Key" />
-                <Button android:tag="6" style="@style/Key" />
-                <Button android:tag="MUL" style="@style/Key" />
-                <Button android:tag="DIV" style="@style/Key" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="54dp"
-                android:orientation="horizontal">
-                <Button android:tag="1" style="@style/Key" />
-                <Button android:tag="2" style="@style/Key" />
-                <Button android:tag="3" style="@style/Key" />
-                <Button android:tag="ADD" style="@style/Key" />
-                <Button android:tag="SUB" style="@style/Key" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="54dp"
-                android:orientation="horizontal">
-                <Button android:tag="0" style="@style/Key" />
-                <Button android:tag="DOT" style="@style/Key" />
-                <Button android:tag="EXP" style="@style/Key" />
-                <Button android:tag="ANS" style="@style/Key" />
-                <Button android:tag="EQ" style="@style/Key" android:background="@drawable/bg_key_eq" />
-            </LinearLayout>
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1.1"
+            android:orientation="horizontal">
+            <Button android:tag="0" style="@style/Key" />
+            <Button android:tag="DOT" style="@style/Key" />
+            <Button android:tag="EXP" style="@style/Key" />
+            <Button android:tag="ANS" style="@style/Key" />
+            <Button android:tag="EQ" style="@style/Key" android:background="@drawable/bg_key_eq" />
         </LinearLayout>
     </LinearLayout>
-</ScrollView>
+</LinearLayout>
