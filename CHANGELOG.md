@@ -26,6 +26,14 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   by a single adaptive marching-squares pass (coarse grid, then sub-division of
   the cells the contour crosses) instead of a uniform fine grid, so contours are
   several times finer at fewer evaluations.
+- Graph renderer reworked along GeoGebra's Euclidian path code: each series is
+  clipped to the viewport (with a small margin) and decimated (0.5 px) into a
+  single reused `Path` drawn with one call; inequality regions are filled from
+  merged horizontal run-lengths instead of per-cell rectangles; grid/axis lines
+  are pixel-snapped with a faint 1/5 sub-grid and skip lines that sit on an axis;
+  trace arrays are built only while trace is on and hit-testing prunes caches by
+  their screen bounds. The clipping/decimation live in the pure-Java,
+  unit-tested `calc.graph.PlotPath`.
 
 ### Fixed
 - Graph function plots now break at vertical asymptotes that never change sign

@@ -4,6 +4,7 @@ import calc.engine.Angles;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
@@ -529,6 +530,42 @@ public final class Sampler {
             }
         }
         return mask;
+    }
+
+    /**
+     * Run-length view of an inequality mask: merges horizontally adjacent set
+     * cells so the renderer fills a handful of wide rectangles per row instead
+     * of one rectangle per cell. Returns a flat array of {@code [row, i0, i1]}
+     * triplets ({@code i1} inclusive); an empty array means nothing is shaded.
+     */
+    public static int[] regionRuns(boolean[][] mask) {
+        if (mask == null || mask.length == 0 || mask[0].length == 0) {
+            return new int[0];
+        }
+        int gh = mask.length;
+        int gw = mask[0].length;
+        int[] runs = new int[Math.max(16, gh * 3)];
+        int count = 0;
+        for (int j = 0; j < gh; j++) {
+            int i = 0;
+            while (i < gw) {
+                if (!mask[j][i]) {
+                    i++;
+                    continue;
+                }
+                int start = i;
+                while (i < gw && mask[j][i]) {
+                    i++;
+                }
+                if (count + 3 > runs.length) {
+                    runs = Arrays.copyOf(runs, runs.length * 2);
+                }
+                runs[count++] = j;
+                runs[count++] = start;
+                runs[count++] = i - 1;
+            }
+        }
+        return Arrays.copyOf(runs, count);
     }
 
     private static double lerp(double a, double b, double va, double vb) {

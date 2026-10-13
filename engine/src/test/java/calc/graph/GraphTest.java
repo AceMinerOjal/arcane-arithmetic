@@ -3,8 +3,10 @@ package calc.graph;
 import calc.engine.Environment;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -308,6 +310,93 @@ class GraphTest {
     void relationsClassify() {
         assertTrue(Relations.isInequality("y<x^2"));
         assertFalse(Relations.isInequality("x^2+y^2=9"));
+    }
+
+    @Test
+    void plotPathClipsToViewportMargin() {
+        GraphWindow w = new GraphWindow(-5, 5, -5, 5);
+        Sampler.Segment seg = new Sampler.Segment(
+                new double[]{-10, 10}, new double[]{0, 0});
+        RecordingSink sink = new RecordingSink();
+        PlotPath.build(List.of(seg), w, 100, 100, sink);
+        assertTrue(sink.pts.size() >= 2);
+        float left = -PlotPath.VIEWPORT_CLIP_MARGIN_PX;
+        float right = 100 + PlotPath.VIEWPORT_CLIP_MARGIN_PX;
+        for (float[] p : sink.pts) {
+            assertTrue(p[0] >= left - 1e-4 && p[0] <= right + 1e-4,
+                    "clipped x outside margin: " + p[0]);
+        }
+        assertEquals(left, sink.pts.get(0)[0], 1e-4);
+        assertEquals(right, sink.pts.get(sink.pts.size() - 1)[0], 1e-4);
+    }
+
+    @Test
+    void plotPathDecimatesSubPixelPoints() {
+        GraphWindow w = new GraphWindow(-5, 5, -5, 5);
+        double[] xs = new double[50];
+        double[] ys = new double[50];
+        for (int i = 0; i < 50; i++) {
+            xs[i] = i * 0.0001; // far below MIN_PIXEL_DISTANCE on a 100px view
+        }
+        RecordingSink sink = new RecordingSink();
+        PlotPath.build(List.of(new Sampler.Segment(xs, ys)), w, 100, 100, sink);
+        assertEquals(1, sink.pts.size(), "sub-pixel run should collapse to one point");
+        assertTrue(sink.moves.get(0), "first point is a moveTo");
+    }
+
+    @Test
+    void plotPathBreaksWhenCurveLeavesViewport() {
+        GraphWindow w = new GraphWindow(-5, 5, -5, 5);
+        Sampler.Segment seg = new Sampler.Segment(
+                new double[]{0, 0, 1}, new double[]{0, 100, 0});
+        RecordingSink sink = new RecordingSink();
+        PlotPath.build(List.of(seg), w, 100, 100, sink);
+        assertEquals(2, sink.moveCount(), "curve leaving and re-entering starts a new subpath");
+    }
+
+    @Test
+    void regionRunsMergesHorizontalSpans() {
+        boolean[][] mask = {
+                {false, true, true, false},
+                {true, true, true, true},
+                {false, false, false, false},
+                {false, true, false, true},
+        };
+        int[] runs = Sampler.regionRuns(mask);
+        assertArrayEquals(new int[]{0, 1, 2, 1, 0, 3, 3, 1, 1, 3, 3, 3}, runs);
+    }
+
+    @Test
+    void regionRunsHandlesEmptyMask() {
+        assertEquals(0, Sampler.regionRuns(new boolean[0][0]).length);
+        assertEquals(0, Sampler.regionRuns(new boolean[][]{{false, false}}).length);
+    }
+
+    private static final class RecordingSink implements PlotPath.Sink {
+        final List<float[]> pts = new ArrayList<>();
+        final List<Boolean> moves = new ArrayList<>();
+
+        @Override
+        public void moveTo(double x, double y) {
+            pts.add(new float[]{(float) x, (float) y});
+            moves.add(true);
+        }
+
+        @Override
+        public void lineTo(double x, double y) {
+            pts.add(new float[]{(float) x, (float) y});
+            moves.add(false);
+        }
+
+        int moveCount() {
+            int n = 0;
+            for (boolean m : moves) {
+                if (m) {
+                    n++;
+                }
+            }
+            return n;
+        }
     }
 
     private static boolean hasNear(List<Double> xs, double target, double tol) {

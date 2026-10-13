@@ -12,6 +12,7 @@ import android.view.View;
 import calc.app.view.Palette;
 import calc.engine.Angles;
 import calc.graph.GraphWindow;
+import calc.graph.PlotPath;
 import calc.graph.Sampler;
 
 import java.util.ArrayList;
@@ -26,10 +27,33 @@ public class GraphView extends View {
 
     private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint grid = new Paint();
+    private final Paint subGrid = new Paint();
     private final Paint axis = new Paint();
     private final Paint label = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint trace = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint fill = new Paint();
+    private final Paint box = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint dot = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint traceBg = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path path = new Path();
     private final float dp;
+
+    /**
+     * Writes the clipped screen-space polyline into the single reused
+     * {@link #path}, so a series costs one {@code drawPath} instead of one per
+     * sampled segment. Algorithmics live in {@link PlotPath}.
+     */
+    private final PlotPath.Sink sink = new PlotPath.Sink() {
+        @Override
+        public void moveTo(double x, double y) {
+            path.moveTo((float) x, (float) y);
+        }
+
+        @Override
+        public void lineTo(double x, double y) {
+            path.lineTo((float) x, (float) y);
+        }
+    };
 
     private final GraphWindow window = new GraphWindow();
     private List<GraphSeries> series = new ArrayList<>();
@@ -63,12 +87,26 @@ public class GraphView extends View {
         dp = getResources().getDisplayMetrics().density;
         grid.setColor(Palette.surface0);
         grid.setStrokeWidth(dp * 0.7f);
+        subGrid.setColor(Palette.surface0);
+        subGrid.setAlpha(90);
+        subGrid.setStrokeWidth(dp * 0.7f);
         axis.setColor(Palette.subtext0);
         axis.setStrokeWidth(dp * 1.2f);
         label.setColor(Palette.subtext0);
         label.setTextSize(11 * getResources().getDisplayMetrics().scaledDensity);
         trace.setColor(Palette.text);
         trace.setStrokeWidth(dp * 1.4f);
+        line.setStrokeWidth(dp * 2.2f);
+        line.setStrokeCap(Paint.Cap.ROUND);
+        line.setStrokeJoin(Paint.Join.ROUND);
+        fill.setStyle(Paint.Style.FILL);
+        fill.setAntiAlias(false);
+        box.setColor(Palette.sky);
+        box.setStyle(Paint.Style.STROKE);
+        box.setStrokeWidth(dp);
+        dot.setColor(Palette.green);
+        traceBg.setColor(Palette.mantle);
+        traceBg.setAlpha(220);
         scaleDetector = new android.view.ScaleGestureDetector(context,
                 new android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
                     @Override
@@ -129,6 +167,12 @@ public class GraphView extends View {
         traceOn = on;
         if (!on) {
             traceValid = false;
+        } else {
+            for (Cache c : cache) {
+                if (c.px == null && c.segs != null) {
+                    buildTrace(c, getWidth(), getHeight());
+                }
+            }
         }
         invalidate();
     }
@@ -233,14 +277,16 @@ public class GraphView extends View {
                     Sampler.Sample sample =
                             Sampler.implicitAndRegion(s.f1, s.shadePositive, window, base, base, depth);
                     c.segs = sample.segments();
-                    c.mask = sample.mask();
+                    c.runs = Sampler.regionRuns(sample.mask());
                     c.maskW = base;
                     c.maskH = base;
                 }
                 default -> { }
             }
-            if (c.segs != null) {
-                buildTrace(c);
+            // The traced point arrays are only needed while trace is on; building
+            // them for every implicit contour would allocate needlessly.
+            if (c.segs != null && traceOn) {
+                buildTrace(c, w, h);
             }
             cache.add(c);
         }
@@ -264,7 +310,7 @@ public class GraphView extends View {
                 : new double[]{0, 2 * Math.PI};
     }
 
-    private void buildTrace(Cache c) {
+    private void buildTrace(Cache c, int w, int h) {
         int n = 0;
         for (Sampler.Segment s : c.segs) {
             n += s.size();
@@ -273,16 +319,38 @@ public class GraphView extends View {
         c.py = new float[n];
         c.wx = new float[n];
         c.wy = new float[n];
+        float minX = Float.MAX_VALUE;
+        float maxX = -Float.MAX_VALUE;
+        float minY = Float.MAX_VALUE;
+        float maxY = -Float.MAX_VALUE;
         int k = 0;
         for (Sampler.Segment s : c.segs) {
             for (int i = 0; i < s.size(); i++) {
                 c.wx[k] = (float) s.xs()[i];
                 c.wy[k] = (float) s.ys()[i];
-                c.px[k] = (float) window.xToPx(s.xs()[i], getWidth());
-                c.py[k] = (float) window.yToPx(s.ys()[i], getHeight());
+                float px = (float) window.xToPx(s.xs()[i], w);
+                float py = (float) window.yToPx(s.ys()[i], h);
+                c.px[k] = px;
+                c.py[k] = py;
+                if (px < minX) {
+                    minX = px;
+                }
+                if (px > maxX) {
+                    maxX = px;
+                }
+                if (py < minY) {
+                    minY = py;
+                }
+                if (py > maxY) {
+                    maxY = py;
+                }
                 k++;
             }
         }
+        c.minPx = minX;
+        c.maxPx = maxX;
+        c.minPy = minY;
+        c.maxPy = maxY;
     }
 
     @Override
@@ -301,38 +369,66 @@ public class GraphView extends View {
         }
         drawTrace(canvas, w, h);
         if (boxing) {
-            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-            p.setColor(Palette.sky);
-            p.setStyle(Paint.Style.STROKE);
-            p.setStrokeWidth(dp);
             canvas.drawRect(Math.min(boxX0, boxX1), Math.min(boxY0, boxY1),
-                    Math.max(boxX0, boxX1), Math.max(boxY0, boxY1), p);
+                    Math.max(boxX0, boxX1), Math.max(boxY0, boxY1), box);
         }
     }
 
+    private static final int SUBGRID_DIV = 5;
+
     private void drawGrid(Canvas canvas, int w, int h) {
         double step = niceStep(window.xRange(), 10);
-        double x = Math.ceil(window.xMin / step) * step;
-        for (; x <= window.xMax; x += step) {
-            float px = (float) window.xToPx(x, w);
-            canvas.drawLine(px, 0, px, h, grid);
-        }
         double ystep = niceStep(window.yRange(), 8);
-        double y = Math.ceil(window.yMin / ystep) * ystep;
-        for (; y <= window.yMax; y += ystep) {
-            float py = (float) window.yToPx(y, h);
-            canvas.drawLine(0, py, w, py, grid);
-        }
         float ax = (float) window.xToPx(0, w);
         float ay = (float) window.yToPx(0, h);
-        if (ay >= 0 && ay <= h) {
-            canvas.drawLine(0, ay, w, ay, axis);
+        boolean haveY = ax >= 0 && ax <= w;
+        boolean haveX = ay >= 0 && ay <= h;
+
+        // Faint sub-grid at 1/5 of the main spacing (GeoGebra's subGrid), drawn
+        // first so the main grid and axes paint over it.
+        double sxs = step / SUBGRID_DIV;
+        for (double x = Math.ceil(window.xMin / sxs) * sxs; x <= window.xMax; x += sxs) {
+            float px = snap((float) window.xToPx(x, w), subGrid.getStrokeWidth());
+            canvas.drawLine(px, 0, px, h, subGrid);
         }
-        if (ax >= 0 && ax <= w) {
-            canvas.drawLine(ax, 0, ax, h, axis);
+        double sys = ystep / SUBGRID_DIV;
+        for (double y = Math.ceil(window.yMin / sys) * sys; y <= window.yMax; y += sys) {
+            float py = snap((float) window.yToPx(y, h), subGrid.getStrokeWidth());
+            canvas.drawLine(0, py, w, py, subGrid);
         }
-        x = Math.ceil(window.xMin / step) * step;
+
+        // Main grid. A grid line that sits on an axis is skipped (the axis paints
+        // over that spot anyway), and every coordinate is snapped so a thin line
+        // lands on a whole device pixel instead of straddling two.
+        float gw = grid.getStrokeWidth();
+        for (double x = Math.ceil(window.xMin / step) * step; x <= window.xMax; x += step) {
+            float px = (float) window.xToPx(x, w);
+            if (haveY && Math.abs(px - ax) < 2) {
+                continue;
+            }
+            float sp = snap(px, gw);
+            canvas.drawLine(sp, 0, sp, h, grid);
+        }
+        for (double y = Math.ceil(window.yMin / ystep) * ystep; y <= window.yMax; y += ystep) {
+            float py = (float) window.yToPx(y, h);
+            if (haveX && Math.abs(py - ay) < 2) {
+                continue;
+            }
+            float sp = snap(py, gw);
+            canvas.drawLine(0, sp, w, sp, grid);
+        }
+
+        if (haveX) {
+            float sp = snap(ay, axis.getStrokeWidth());
+            canvas.drawLine(0, sp, w, sp, axis);
+        }
+        if (haveY) {
+            float sp = snap(ax, axis.getStrokeWidth());
+            canvas.drawLine(sp, 0, sp, h, axis);
+        }
+
         Paint.FontMetrics fm = label.getFontMetrics();
+        double x = Math.ceil(window.xMin / step) * step;
         for (; x <= window.xMax; x += step) {
             if (Math.abs(x) < step / 2) {
                 continue;
@@ -341,7 +437,7 @@ public class GraphView extends View {
             float ly = Math.min(Math.max(ay, 4f), h - fm.descent - 2);
             canvas.drawText(fmtNum(x, step), px + 2, ly - 3, label);
         }
-        y = Math.ceil(window.yMin / ystep) * ystep;
+        double y = Math.ceil(window.yMin / ystep) * ystep;
         for (; y <= window.yMax; y += ystep) {
             if (Math.abs(y) < ystep / 2) {
                 continue;
@@ -350,62 +446,51 @@ public class GraphView extends View {
             float lx = Math.min(Math.max(ax, 4f), w - 48);
             canvas.drawText(fmtNum(y, ystep), lx + 3, py - 3, label);
         }
-        canvas.drawText("0", Math.min(Math.max(ax, 4f), w - 14), Math.min(Math.max(ay, 14f), h - 3), label);
+        canvas.drawText("0", Math.min(Math.max(ax, 4f), w - 14),
+                Math.min(Math.max(ay, 14f), h - 3), label);
+    }
+
+    /** Aligns a stroke's edges to whole device pixels so thin lines stay crisp. */
+    private static float snap(float px, float strokeWidth) {
+        float half = strokeWidth / 2f;
+        return Math.round(px - half) + half;
     }
 
     private void drawSeries(Canvas canvas, int w, int h, GraphSeries s, Cache c) {
         if (c == null) {
             return;
         }
-        if (c.mask != null) {
-            Paint fill = new Paint();
+        if (c.runs != null && c.runs.length >= 3) {
             fill.setColor(s.color);
             fill.setAlpha(70);
-            for (int j = 0; j < c.maskH; j++) {
-                for (int i = 0; i < c.maskW; i++) {
-                    if (!c.mask[j][i]) {
-                        continue;
-                    }
-                    double x0 = window.xMin + window.xRange() * i / c.maskW;
-                    double x1 = window.xMin + window.xRange() * (i + 1) / c.maskW;
-                    double y0 = window.yMin + window.yRange() * j / c.maskH;
-                    double y1 = window.yMin + window.yRange() * (j + 1) / c.maskH;
-                    canvas.drawRect((float) window.xToPx(x0, w), (float) window.yToPx(y1, h),
-                            (float) window.xToPx(x1, w) + 1, (float) window.yToPx(y0, h) + 1, fill);
-                }
+            int mw = c.maskW;
+            int mh = c.maskH;
+            double xMin = window.xMin;
+            double yMin = window.yMin;
+            double xr = window.xRange();
+            double yr = window.yRange();
+            // Each run is one wide filled rectangle; edges are rounded to whole
+            // pixels so neighbouring rows meet without seams or double alpha.
+            for (int k = 0; k + 2 < c.runs.length; k += 3) {
+                int j = c.runs[k];
+                int i0 = c.runs[k + 1];
+                int i1 = c.runs[k + 2];
+                float px0 = Math.round(window.xToPx(xMin + xr * i0 / mw, w));
+                float px1 = Math.round(window.xToPx(xMin + xr * (i1 + 1) / mw, w));
+                float py0 = Math.round(window.yToPx(yMin + yr * (j + 1) / mh, h));
+                float py1 = Math.round(window.yToPx(yMin + yr * j / mh, h));
+                canvas.drawRect(px0, py0, px1, py1, fill);
             }
         }
         if (c.segs == null) {
             return;
         }
         line.setColor(s.color);
-        line.setStyle(Paint.Style.STROKE);
-        line.setStrokeWidth(dp * 2.2f);
-        line.setStrokeCap(Paint.Cap.ROUND);
-        line.setStrokeJoin(Paint.Join.ROUND);
-        for (Sampler.Segment seg : c.segs) {
-            Path path = new Path();
-            boolean started = false;
-            for (int i = 0; i < seg.size(); i++) {
-                float px = (float) window.xToPx(seg.xs()[i], w);
-                float py = (float) window.yToPx(clamp(seg.ys()[i]), h);
-                if (!started) {
-                    path.moveTo(px, py);
-                    started = true;
-                } else {
-                    path.lineTo(px, py);
-                }
-            }
-            canvas.drawPath(path, line);
-        }
-    }
-
-    private double clamp(double y) {
-        double lim = window.yRange() * 100;
-        if (Double.isNaN(y)) {
-            return 0;
-        }
-        return Math.max(window.yMin - lim, Math.min(window.yMax + lim, y));
+        // One reused path, one draw call: clipping and decimation happen in
+        // PlotPath while the world-to-pixel transform stays current for panning.
+        path.reset();
+        PlotPath.build(c.segs, window, w, h, sink);
+        canvas.drawPath(path, line);
     }
 
     private void drawTrace(Canvas canvas, int w, int h) {
@@ -416,6 +501,8 @@ public class GraphView extends View {
         canvas.drawLine(0, touchY, w, touchY, trace);
         float snapX = touchX;
         float snapY = touchY;
+        float limit = (float) (dp * dp * 144);
+        float margin = (float) Math.sqrt(limit);
         double best = Double.MAX_VALUE;
         int bestI = -1;
         Cache bestCache = null;
@@ -423,11 +510,16 @@ public class GraphView extends View {
             if (c.px == null) {
                 continue;
             }
+            // Cheap bounds rejection before scanning every traced point.
+            if (snapX < c.minPx - margin || snapX > c.maxPx + margin
+                    || snapY < c.minPy - margin || snapY > c.maxPy + margin) {
+                continue;
+            }
             for (int i = 0; i < c.px.length; i++) {
                 float dx = c.px[i] - snapX;
                 float dy = c.py[i] - snapY;
                 double d = dx * dx + dy * dy;
-                if (d < dp * dp * 144 && d < best) {
+                if (d < limit && d < best) {
                     best = d;
                     bestI = i;
                     bestCache = c;
@@ -440,16 +532,11 @@ public class GraphView extends View {
             traceXWorld = bestCache.wx[bestI];
             traceYWorld = bestCache.wy[bestI];
         }
-        Paint dot = new Paint(Paint.ANTI_ALIAS_FLAG);
-        dot.setColor(Palette.green);
         canvas.drawCircle(touchX, touchY, dp * 3.5f, dot);
         String text = "x=" + trim(traceXWorld) + "  y=" + trim(traceYWorld);
         Paint.FontMetrics fm = trace.getFontMetrics();
         float tw = trace.measureText(text);
-        Paint bgp = new Paint();
-        bgp.setColor(Palette.mantle);
-        bgp.setAlpha(220);
-        canvas.drawRect(4, 4, 4 + tw + 12, 4 + (fm.descent - fm.ascent) + 8, bgp);
+        canvas.drawRect(4, 4, 4 + tw + 12, 4 + (fm.descent - fm.ascent) + 8, traceBg);
         canvas.drawText(text, 10, 4 - fm.ascent + 4, trace);
     }
 
@@ -513,8 +600,9 @@ public class GraphView extends View {
                     window.pan(dxWorld, dyWorld);
                     lastX = x;
                     lastY = y;
+                    // The queued refresh re-samples and invalidates once per
+                    // frame; drawing again here would just repaint stale pixels.
                     requestRefresh();
-                    invalidate();
                 }
                 return true;
             }
@@ -592,12 +680,19 @@ public class GraphView extends View {
 
     private static final class Cache {
         List<Sampler.Segment> segs;
-        boolean[][] mask;
+        /** Flat {@code [row, i0, i1]} inequality runs (see Sampler.regionRuns). */
+        int[] runs;
         int maskW;
         int maskH;
         float[] px;
         float[] py;
         float[] wx;
         float[] wy;
+        // Screen-space bounds of the traced points, used to skip caches the
+        // touch is nowhere near.
+        float minPx = Float.MAX_VALUE;
+        float maxPx = -Float.MAX_VALUE;
+        float minPy = Float.MAX_VALUE;
+        float maxPy = -Float.MAX_VALUE;
     }
 }
