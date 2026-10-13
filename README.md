@@ -50,6 +50,18 @@ echo "sdk.dir=$ANDROID_HOME" > local.properties
 ./gradlew :android-app:lint
 ```
 
+## On-device smoke test
+
+With a phone or emulator connected over adb (debug APK installed):
+
+```bash
+python3 scripts/device_smoke.py
+```
+
+Drives the UI with uiautomator and checks compute, graph-session restore, PNG
+export to Pictures, image share, provider URI security and the absence of
+crashes. Reports `PASS`/`FAIL` per check and exits non-zero on failure.
+
 ### Release signing
 
 Release builds are unsigned by default. To sign them, create
