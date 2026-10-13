@@ -144,6 +144,48 @@ class DisplayBuilderTest {
     }
 
     @Test
+    void absoluteValueIsScalableDelimited() {
+        DisplayNode n = DisplayBuilder.build("abs(1/2)");
+        DisplayNode.Delimited d = assertInstanceOf(DisplayNode.Delimited.class, n);
+        assertEquals("|", d.mark());
+        assertEquals("1/2", d.inner().toLinearString());
+        assertEquals("|1/2|", n.toLinearString());
+    }
+
+    @Test
+    void subscript() {
+        DisplayNode n = DisplayBuilder.build("a_1");
+        DisplayNode.Sub s = assertInstanceOf(DisplayNode.Sub.class, n);
+        assertEquals("a", s.base().toLinearString());
+        assertEquals("1", s.index().toLinearString());
+        assertEquals("a_1", n.toLinearString());
+        assertEquals(0, n.start());
+        assertEquals(3, n.end());
+    }
+
+    @Test
+    void bracedSubscript() {
+        DisplayNode n = DisplayBuilder.build("x_{a+1}");
+        DisplayNode.Sub s = assertInstanceOf(DisplayNode.Sub.class, n);
+        assertEquals("x", s.base().toLinearString());
+        assertEquals("a+1", s.index().toLinearString());
+        assertEquals("x_{a+1}", n.toLinearString());
+    }
+
+    @Test
+    void bracedSingleWordSubscript() {
+        DisplayNode n = DisplayBuilder.build("s_{ab}");
+        DisplayNode.Sub s = assertInstanceOf(DisplayNode.Sub.class, n);
+        assertEquals("ab", s.index().toLinearString());
+        assertEquals("s_ab", n.toLinearString());
+    }
+
+    @Test
+    void danglingUnderscoreIsTolerated() {
+        assertEquals("a_", DisplayBuilder.build("a_").toLinearString());
+    }
+
+    @Test
     void bigOperatorKeepsLinearName() {
         DisplayNode n = DisplayBuilder.build("sum(X,X,1,5)");
         DisplayNode.BigOp op = assertInstanceOf(DisplayNode.BigOp.class, n);

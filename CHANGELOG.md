@@ -35,6 +35,16 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   their screen bounds. The clipping/decimation live in the pure-Java,
   unit-tested `calc.graph.PlotPath`.
 
+- Main-calc text renderer (`MathView`) reworked: drawing reuses a shared
+  scratch paint/path instead of allocating per frame, strokes are density-slaved
+  to a 1 dp minimum, and colours come from the Catppuccin `Palette`. `abs`
+  gets full-height stretchable bars (`Delimited`), identifiers support
+  subscripts (`a_1`, `s_{ab}`), `sum`/`prod`/`integral` show upper/lower limits
+  stacked against the operator with the body vertically centred, and rows space
+  type-aware gaps (wide around binary operators, tight for implicit
+  multiplication and unary signs) instead of a fixed gap. All new boxes
+  contribute caret anchors.
+
 ### Fixed
 - Graph function plots now break at vertical asymptotes that never change sign
   (e.g. `1/(x-3)^2`) and stop tracing once a point is a full viewport height

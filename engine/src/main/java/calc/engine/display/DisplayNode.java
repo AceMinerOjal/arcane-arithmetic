@@ -62,6 +62,39 @@ public sealed interface DisplayNode {
         }
     }
 
+    /**
+     * A value fenced by equal-height delimiters, e.g. {@code |x|} for
+     * {@code abs}. The delimiters stretch to the inner box, unlike plain text
+     * bars, so {@code abs(1/2)} gets full-height bars around the fraction.
+     */
+    record Delimited(DisplayNode inner, String mark, int start, int end) implements DisplayNode {
+        @Override
+        public String toLinearString() {
+            return mark + inner.toLinearString() + mark;
+        }
+    }
+
+    /** A subscript {@code base_index}, e.g. {@code a_1} or {@code s_{ab}}. */
+    record Sub(DisplayNode base, DisplayNode index) implements DisplayNode {
+        @Override
+        public int start() {
+            return base.start();
+        }
+
+        @Override
+        public int end() {
+            return index.end();
+        }
+
+        @Override
+        public String toLinearString() {
+            if (index instanceof Text) {
+                return base.toLinearString() + "_" + index.toLinearString();
+            }
+            return base.toLinearString() + "_{" + index.toLinearString() + "}";
+        }
+    }
+
     /** A stacked fraction. */
     record Frac(DisplayNode numerator, DisplayNode denominator) implements DisplayNode {
         @Override

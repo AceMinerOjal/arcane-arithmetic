@@ -28,7 +28,7 @@ public final class DisplayBuilder {
 
     // ---------------------------------------------------------------- lexer
 
-    private enum Kind { NUM, IDENT, OP, LPAREN, RPAREN, COMMA, POSTFIX, EOF }
+    private enum Kind { NUM, IDENT, OP, LPAREN, RPAREN, COMMA, POSTFIX, UNDERSCORE, LBRACE, RBRACE, EOF }
 
     private record Tok(Kind kind, String text, int start) {
         int end() {
@@ -67,9 +67,9 @@ public final class DisplayBuilder {
                 i = j;
                 continue;
             }
-            if (Character.isLetter(c) || c == '_') {
+            if (Character.isLetter(c)) {
                 int j = i + 1;
-                while (j < n && (Character.isLetterOrDigit(s.charAt(j)) || s.charAt(j) == '_')) {
+                while (j < n && Character.isLetterOrDigit(s.charAt(j))) {
                     j++;
                 }
                 out.add(new Tok(Kind.IDENT, s.substring(i, j), i));
@@ -80,6 +80,9 @@ public final class DisplayBuilder {
                 case '(' -> out.add(new Tok(Kind.LPAREN, "(", i));
                 case ')' -> out.add(new Tok(Kind.RPAREN, ")", i));
                 case ',' -> out.add(new Tok(Kind.COMMA, ",", i));
+                case '_' -> out.add(new Tok(Kind.UNDERSCORE, "_", i));
+                case '{' -> out.add(new Tok(Kind.LBRACE, "{", i));
+                case '}' -> out.add(new Tok(Kind.RBRACE, "}", i));
                 case '+', '-' -> out.add(new Tok(Kind.OP, String.valueOf(c), i));
                 case '*' , '×', '·' -> out.add(new Tok(Kind.OP, "*", i));
                 case '/', '÷' -> out.add(new Tok(Kind.OP, "/", i));
@@ -183,12 +186,34 @@ public final class DisplayBuilder {
         }
 
         private DisplayNode parsePostfix() {
-            DisplayNode n = parsePrimary();
+            DisplayNode n = parseSubscript(parsePrimary());
             while (peek().kind() == Kind.POSTFIX) {
                 Tok t = next();
                 n = row(List.of(n, new DisplayNode.Text(t.text(), t.start())));
             }
             return n;
+        }
+
+        /** Attaches a subscript {@code base_index} or {@code base_{...}}. */
+        private DisplayNode parseSubscript(DisplayNode base) {
+            if (peek().kind() != Kind.UNDERSCORE) {
+                return base;
+            }
+            Tok us = next();
+            DisplayNode index;
+            if (peek().kind() == Kind.LBRACE) {
+                next();
+                index = parseSequence();
+                if (peek().kind() == Kind.RBRACE) {
+                    next();
+                }
+            } else if (peek().kind() == Kind.EOF) {
+                Tok eof = peek();
+                index = new DisplayNode.Text("", eof.start());
+            } else {
+                index = parsePrimary();
+            }
+            return new DisplayNode.Sub(base, index);
         }
 
         private DisplayNode parsePrimary() {
@@ -214,7 +239,7 @@ public final class DisplayBuilder {
                     }
                     return new DisplayNode.Group(inner, lp.start(), inner.end());
                 }
-                case EOF, RPAREN, COMMA, OP -> {
+                case EOF, RPAREN, COMMA, OP, UNDERSCORE, LBRACE, RBRACE -> {
                     return new DisplayNode.Text("", t.start());
                 }
                 default -> {
@@ -275,10 +300,7 @@ public final class DisplayBuilder {
                     break;
                 case "abs":
                     if (args.size() == 1) {
-                        return row(List.of(
-                                new DisplayNode.Text("|", start),
-                                args.get(0),
-                                new DisplayNode.Text("|", end - 1)));
+                        return new DisplayNode.Delimited(args.get(0), "|", start, end);
                     }
                     break;
                 default:
