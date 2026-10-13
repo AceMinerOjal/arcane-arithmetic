@@ -117,7 +117,7 @@ public final class Complex implements Number {
 
     @Override public boolean isExact() { return false; }
     @Override public boolean isZero() { return re == 0.0 && im == 0.0; }
-    @Override public int signum() { return (int) Math.signum(re); }
+    @Override public int signum() { return (int) Math.signum(re); } // Note: signum returns real part sign; see semantics in spec
 
     static String fmt(double v) {
         if (isInt(v) && Math.abs(v) < 1e15) {

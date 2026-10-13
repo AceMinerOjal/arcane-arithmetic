@@ -22,17 +22,31 @@ public final class Parser {
     private final List<Token> toks;
     private int p;
     private TokenType lastPrimary = TokenType.EOF;
+    private int depth;
+
+    private static final int MAX_DEPTH = 2000;
 
     public Parser(List<Token> toks) {
         this.toks = toks;
     }
 
     public Node parse() {
+        depth = 0;
         Node n = parsePipe();
         if (peek().type() != TokenType.EOF) {
             throw new CalcException(CalcException.Kind.SYNTAX, "Syntax ERROR");
         }
         return n;
+    }
+
+    private void checkDepth() {
+        if (depth++ > MAX_DEPTH) {
+            throw new CalcException(CalcException.Kind.STACK, "Stack ERROR");
+        }
+    }
+
+    private void decDepth() {
+        depth = Math.max(0, depth - 1);
     }
 
     private Token peek() {
@@ -56,11 +70,13 @@ public final class Parser {
     }
 
     private Node parsePipe() {
+        checkDepth();
         Node l = parseAddSub();
         while (match("|")) {
             Node r = parseAddSub();
             l = new BinOp("|", l, r);
         }
+        decDepth();
         return l;
     }
 
@@ -139,6 +155,7 @@ public final class Parser {
     }
 
     private Node parsePrimary() {
+        checkDepth();
         Token t = peek();
         switch (t.type()) {
             case NUMBER -> {

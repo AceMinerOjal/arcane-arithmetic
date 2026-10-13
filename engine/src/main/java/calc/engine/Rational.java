@@ -135,12 +135,11 @@ public final class Rational implements Number {
             return Complex.of(this).pow(o);
         }
         if (o instanceof Rational ex && ex.isInteger() && ex.num.abs().compareTo(MAX_EXP) <= 0) {
-            long e = ex.num.longValueExact();
-            if (e >= 0) {
-                return r(num.pow((int) e), den.pow((int) e));
-            }
-            long ne = -e;
-            return r(den.pow((int) ne), num.pow((int) ne));
+            // |exponent| <= MAX_EXP (1e6), so the cast to int below is safe.
+            int e = (int) ex.num.longValueExact();
+            return e >= 0
+                    ? r(num.pow(e), den.pow(e))
+                    : r(den.pow(-e), num.pow(-e));
         }
         return Numbers.checked(Math.pow(toDecimal(), o.toDecimal()));
     }

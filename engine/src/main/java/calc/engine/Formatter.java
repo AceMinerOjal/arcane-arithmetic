@@ -66,18 +66,28 @@ public final class Formatter {
             return "0";
         }
         double magnitude = Math.abs(d);
-        if (magnitude >= 1e12 || magnitude < 1e-6) {
+        // Use our scientific form outside [1e-5, 1e7); Java's Double.toString would
+        // otherwise emit its own E-notation for very small or large magnitudes.
+        if (magnitude >= 1e7 || magnitude < 1e-5) {
             return scientific(d);
         }
         if (digits > 0) {
             String s = Double.toString(d);
+            // If Double.toString produced E notation, use scientific
+            if (s.contains("E") || s.contains("e")) {
+                return scientific(d);
+            }
             BigDecimal bd = new BigDecimal(s);
             if (bd.scale() > digits) {
                 bd = bd.setScale(digits, RoundingMode.HALF_UP).stripTrailingZeros();
                 return bd.toPlainString();
             }
         }
-        return Double.toString(d).replaceFirst("\\.0$", "");
+        String result = Double.toString(d);
+        if (result.contains("E") || result.contains("e")) {
+            return scientific(d);
+        }
+        return result.replaceFirst("\\.0$", "");
     }
 
     private static String scientific(double d) {

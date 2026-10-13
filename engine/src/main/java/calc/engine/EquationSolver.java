@@ -236,7 +236,7 @@ public final class EquationSolver {
             prevX = t;
             prevF = ft;
         }
-        throw new CalcException(CalcException.Kind.RANGE, "Variable ERROR");
+        throw new CalcException(CalcException.Kind.VARIABLE, "Variable ERROR");
     }
 
     private static double bisect(DoubleUnaryOperator f, double lo, double hi) {

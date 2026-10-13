@@ -100,6 +100,9 @@ public final class Functions {
         if (n.bitLength() > 31) {
             throw new CalcException(CalcException.Kind.RANGE, "Range ERROR");
         }
+        if (n.compareTo(BigInteger.valueOf(100000)) > 0) {
+            throw new CalcException(CalcException.Kind.RANGE, "Range ERROR");
+        }
         BigInteger f = BigInteger.ONE;
         for (long i = 2; i <= n.longValueExact(); i++) {
             f = f.multiply(BigInteger.valueOf(i));

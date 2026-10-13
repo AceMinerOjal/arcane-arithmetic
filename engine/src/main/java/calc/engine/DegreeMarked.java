@@ -41,4 +41,15 @@ public final class DegreeMarked implements Number {
     @Override public String toDisplayString() { return degrees.toDisplayString() + "°"; }
 
     @Override public String toString() { return toDisplayString(); }
+
+    @Override public boolean equals(Object o) {
+        if (!(o instanceof DegreeMarked d)) {
+            return false;
+        }
+        return degrees.toDecimal() == d.degrees.toDecimal();
+    }
+
+    @Override public int hashCode() {
+        return Double.hashCode(degrees.toDecimal());
+    }
 }
