@@ -18,5 +18,9 @@ keystore.properties
 # Third-party reference checkouts (see reference/README if present)
 reference/
 
+# Python
+__pycache__/
+*.pyc
+
 # Scratch
 out/

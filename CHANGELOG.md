@@ -19,6 +19,18 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 - Simplified the integer-exponent guard in `Rational.pow` and made
   `DegreeMarked.equals`/`hashCode` mutually consistent.
+- Graph sampling now follows GeoGebra's Euclidian plot package. Function,
+  parametric and polar curves bisect until **both** the screen-space step
+  (10 px) and the bend (10°, relaxed off-screen) are small, and every parameter
+  value is evaluated once. Implicit curves and inequality regions are produced
+  by a single adaptive marching-squares pass (coarse grid, then sub-division of
+  the cells the contour crosses) instead of a uniform fine grid, so contours are
+  several times finer at fewer evaluations.
+
+### Fixed
+- Graph function plots now break at vertical asymptotes that never change sign
+  (e.g. `1/(x-3)^2`) and stop tracing once a point is a full viewport height
+  outside the window, instead of bridging the pole.
 
 ### Fixed
 - Graph share caption no longer uses the old "AndCalc" name.

@@ -1,15 +1,27 @@
 package calc.graph;
 
 import calc.engine.Angles;
-import calc.engine.Environment;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Turns expressions into drawable geometry (guide section 7). Everything is in
  * world coordinates; the UI only scales to pixels. Polylines are broken across
  * asymptotes and undefined points so the renderer never draws a false bridge.
+ *
+ * <p>Sampling strategy models GeoGebra's Euclidian plot package {@code
+ * CurveSegmentPlotter}/{@code CurveSegmentInfo} (Gillam bisection): a curve is
+ * sub-divided until BOTH the segment's screen-space distance and its bend angle
+ * are small, every parameter value is evaluated once (points are carried down
+ * the recursion instead of being recomputed), and segments that lie entirely
+ * off-screen use a relaxed bend so no work is wasted there. Implicit curves use
+ * hierarchical marching squares: a coarse grid is evaluated once, then only the
+ * cells the contour actually crosses are sub-divided to pixel scale.
  */
 public final class Sampler {
 
@@ -23,32 +35,68 @@ public final class Sampler {
         }
     }
 
+    /** An implicit contour plus the boolean inequality mask, from one grid. */
+    public record Sample(List<Segment> segments, boolean[][] mask) {
+    }
+
     private static final String XVAR = "X";
     private static final String YVAR = "Y";
 
-    // Sampling thresholds modelled on GeoGebra's CurveSegmentPlotter (Gillam):
-    // subdivide a parameter cell until its midpoint bend is below MAX_BEND.
+    // Sampling thresholds modelled on GeoGebra's CurveSegmentPlotter (Gillam)
+    // and CurveSegmentInfo: subdivide a parameter cell until its bend is below
+    // MAX_BEND and its on-screen extent fits in MAX_PIXEL_DISTANCE pixels.
     private static final int MIN_SAMPLE = 80;
     private static final double MAX_BEND = Math.tan(Math.toRadians(10));
+    private static final double MAX_BEND_OFF_SCREEN = Math.tan(Math.toRadians(45));
+    private static final int MAX_PIXEL_DISTANCE = 10;
+    private static final double MIN_PIXEL_CHORD = 0.25;
     private static final int MAX_DEPTH = 16;
 
-    /** y = f(x), sampled per pixel column. */
+    /** Default implicit subdivision depth for the plain {@link #implicit} API. */
+    private static final int DEFAULT_DEPTH = 3;
+
+    /**
+     * y = f(x), sampled per pixel column. The polyline is broken when a point
+     * lies more than a viewport height outside the window, or when the value
+     * jumps by more than two viewport heights between consecutive columns. Both
+     * catch vertical asymptotes (including even-power poles such as
+     * {@code 1/(x-3)^2} where the sign never changes) without affecting smooth
+     * curves, whose neighbouring columns differ by far less than a viewport.
+     */
     public static List<Segment> function(Expression f, GraphWindow w, int width) {
         List<Segment> out = new ArrayList<>();
         List<Double> xs = new ArrayList<>();
         List<Double> ys = new ArrayList<>();
         double jump = Math.abs(w.yRange()) * 2 + 1e-9;
+        // A point more than a full viewport height outside can never be seen, so
+        // (as GeoGebra does for off-screen segments) end the polyline there:
+        // opposite sides of a pole are never joined, and long off-screen climbs
+        // are not emitted point by point.
+        double farLow = w.yMin - Math.abs(w.yRange());
+        double farHigh = w.yMax + Math.abs(w.yRange());
         double lastY = Double.NaN;
         for (int i = 0; i <= width; i++) {
             double x = w.pxToX(i + 0.5, width);
             double y = f.at(XVAR, x);
-            boolean finite = !Double.isNaN(y);
-            if (finite && !Double.isNaN(lastY) && lastY * y < 0 && Math.abs(y - lastY) > jump) {
+            boolean finite = !Double.isNaN(y) && !Double.isInfinite(y);
+            if (!finite) {
                 flush(out, xs, ys);
                 lastY = Double.NaN;
                 continue;
             }
-            if (!finite) {
+            if (y < farLow || y > farHigh) {
+                // Keep the last reachable point so the line still meets the edge,
+                // then break; isolated far points are dropped by flush().
+                if (!Double.isNaN(lastY)) {
+                    xs.add(x);
+                    ys.add(y);
+                }
+                flush(out, xs, ys);
+                lastY = Double.NaN;
+                continue;
+            }
+            if (!Double.isNaN(lastY) && Math.abs(y - lastY) > jump) {
+                // Asymptote between two on-screen values: restart past the pole.
                 flush(out, xs, ys);
                 lastY = Double.NaN;
                 continue;
@@ -94,6 +142,26 @@ public final class Sampler {
         double[] at(double t);
     }
 
+    /** An evaluated curve point: world coords plus the pixel projection. */
+    private record Point(double x, double y, double px, double py) {
+    }
+
+    private static final class Item {
+        final double tL;
+        final Point l;
+        final double tR;
+        final Point r;
+        final int depth;
+
+        Item(double tL, Point l, double tR, Point r, int depth) {
+            this.tL = tL;
+            this.l = l;
+            this.tR = tR;
+            this.r = r;
+            this.depth = depth;
+        }
+    }
+
     private static List<Segment> adaptive(Curve2D c, double tMin, double tMax,
                                           GraphWindow w, int width, int height) {
         List<Segment> out = new ArrayList<>();
@@ -102,94 +170,309 @@ public final class Sampler {
         int min = Math.max(MIN_SAMPLE, width / 6);
         double step = (tMax - tMin) / min;
         double tL = tMin;
+        Point left = eval(c, tL, w, width, height);
         for (int i = 0; i < min; i++) {
             double tR = (i == min - 1) ? tMax : tMin + (i + 1) * step;
-            if (xs.isEmpty()) {
-                double[] l = eval(c, tL, w, width, height);
-                if (l == null) {
+            if (left == null) {
+                left = eval(c, tL, w, width, height);
+                if (left == null) {
                     tL = tR;
                     continue;
                 }
-                xs.add(l[0]);
-                ys.add(l[1]);
             }
-            double[] r = eval(c, tR, w, width, height);
-            if (r == null) {
+            if (xs.isEmpty()) {
+                xs.add(left.x);
+                ys.add(left.y);
+            }
+            Point right = eval(c, tR, w, width, height);
+            if (right == null) {
                 flush(out, xs, ys);
             } else {
-                process(c, tL, tR, 0, w, width, height, xs, ys, out);
+                refine(c, tL, left, tR, right, w, width, height, xs, ys, out);
             }
             tL = tR;
+            left = right;
         }
         flush(out, xs, ys);
         return out;
     }
 
-    private static void process(Curve2D c, double tL, double tR, int depth,
-                                GraphWindow w, int width, int height,
-                                List<Double> xs, List<Double> ys, List<Segment> out) {
-        double[] m = eval(c, (tL + tR) / 2, w, width, height);
-        if (m == null) {
-            flush(out, xs, ys);
-            return;
+    /**
+     * Iterative replacement for the Gillam recursion: the interval's endpoints
+     * are already-evaluated {@link Point}s so every parameter value is evaluated
+     * at most once (GeoGebra's stack also exists to avoid re-evaluation). A cell
+     * is emitted when its bend is below the threshold AND its pixel extent fits
+     * in MAX_PIXEL_DISTANCE; entirely off-screen cells skip the pixel check and
+     * use the relaxed bend so fast-moving off-screen curve portions cost nothing.
+     */
+    private static void refine(Curve2D c, double tL, Point l, double tR, Point r,
+                               GraphWindow w, int width, int height,
+                               List<Double> xs, List<Double> ys, List<Segment> out) {
+        Deque<Item> stack = new ArrayDeque<>();
+        stack.push(new Item(tL, l, tR, r, 0));
+        while (!stack.isEmpty()) {
+            Item it = stack.pop();
+            double tm = (it.tL + it.tR) / 2;
+            Point m = eval(c, tm, w, width, height);
+            if (m == null) {
+                flush(out, xs, ys);
+                continue;
+            }
+            if (it.depth >= MAX_DEPTH || acceptable(it.l, it.r, m, width, height)) {
+                xs.add(it.r.x);
+                ys.add(it.r.y);
+                continue;
+            }
+            // push right first so the left child is processed first (in order)
+            stack.push(new Item(tm, m, it.tR, it.r, it.depth + 1));
+            stack.push(new Item(it.tL, it.l, tm, m, it.depth + 1));
         }
-        double[] l = eval(c, tL, w, width, height);
-        double[] r = eval(c, tR, w, width, height);
-        if (r == null || l == null) {
-            flush(out, xs, ys);
-            return;
-        }
-        if (depth >= MAX_DEPTH || straight(l[2], l[3], m[2], m[3], r[2], r[3])) {
-            xs.add(r[0]);
-            ys.add(r[1]);
-            return;
-        }
-        process(c, tL, (tL + tR) / 2, depth + 1, w, width, height, xs, ys, out);
-        process(c, (tL + tR) / 2, tR, depth + 1, w, width, height, xs, ys, out);
     }
 
-    private static boolean straight(double lx, double ly, double mx, double my,
-                                    double rx, double ry) {
-        double ux = rx - lx;
-        double uy = ry - ly;
-        double vx = mx - lx;
-        double vy = my - ly;
-        double len2 = ux * ux + uy * uy;
-        return Math.abs(ux * vy - uy * vx) <= MAX_BEND * len2 || len2 < 0.25;
+    /**
+     * True when the segment l→r is good enough to draw without further
+     * bisection: the midpoint m stays within MAX_BEND of the chord, and the
+     * chord is at most MAX_PIXEL_DISTANCE pixels (GeoGebra {@code
+     * CurveSegmentInfo#isDistanceOrAngleInvalid}). Off-screen segments only have
+     * to satisfy the relaxed bend.
+     */
+    private static boolean acceptable(Point l, Point r, Point m, int width, int height) {
+        double dx = r.px - l.px;
+        double dy = r.py - l.py;
+        double len2 = dx * dx + dy * dy;
+        if (len2 < MIN_PIXEL_CHORD) {
+            return true;
+        }
+        boolean off = offScreen(l, r, width, height);
+        double bend = off ? MAX_BEND_OFF_SCREEN : MAX_BEND;
+        // sagitta: |det(chord, m - l)| / |chord|^2 <= bend
+        double det = Math.abs(dx * (m.py - l.py) - dy * (m.px - l.px));
+        if (det > bend * len2) {
+            return false;
+        }
+        if (!off && (Math.abs(dx) > MAX_PIXEL_DISTANCE || Math.abs(dy) > MAX_PIXEL_DISTANCE)) {
+            return false;
+        }
+        return true;
     }
 
-    private static double[] eval(Curve2D c, double t, GraphWindow w, int width, int height) {
+    private static boolean offScreen(Point a, Point b, int width, int height) {
+        int m = MAX_PIXEL_DISTANCE;
+        boolean aOut = a.px < -m || a.px > width + m || a.py < -m || a.py > height + m;
+        boolean bOut = b.px < -m || b.px > width + m || b.py < -m || b.py > height + m;
+        return aOut && bOut;
+    }
+
+    private static Point eval(Curve2D c, double t, GraphWindow w, int width, int height) {
         double[] p = c.at(t);
         if (p == null) {
             return null;
         }
-        return new double[]{p[0], p[1], w.xToPx(p[0], width), w.yToPx(p[1], height)};
+        return new Point(p[0], p[1], w.xToPx(p[0], width), w.yToPx(p[1], height));
     }
 
-    /** Zero contour of g(x, y) by marching squares over a grid. */
+    /**
+     * Zero contour of g(x, y) by marching squares, with adaptive subdivision of
+     * the cells the contour crosses (GeoGebra's implicit plotter subdivides the
+     * viewport the same way instead of evaluating a uniform fine grid). The
+     * coarse grid is evaluated once; each crossing cell is refined to
+     * {@code 2^depth} sub-cells, so the contour is drawn several times finer
+     * than the old fixed grid while smooth regions cost nothing.
+     */
     public static List<Segment> implicit(Expression g, GraphWindow w, int gw, int gh) {
-        double[][] v = new double[gh + 1][gw + 1];
-        double[] xs = new double[gw + 1];
-        double[] ys = new double[gh + 1];
-        for (int i = 0; i <= gw; i++) {
-            xs[i] = w.xMin + w.xRange() * i / gw;
+        return implicit(g, w, gw, gh, DEFAULT_DEPTH);
+    }
+
+    /** Zero contour with an explicit subdivision depth (0 = plain grid). */
+    public static List<Segment> implicit(Expression g, GraphWindow w, int gw, int gh, int depth) {
+        if (gw <= 0 || gh <= 0) {
+            return List.of();
         }
-        for (int j = 0; j <= gh; j++) {
-            ys[j] = w.yMin + w.yRange() * j / gh;
+        double[][] v = evalGrid(g, w, gw, gh);
+        return contour(g, w, gw, gh, v, depth);
+    }
+
+    /**
+     * One pass for inequalities: the contour and the boolean region mask derive
+     * from the same vertex grid, halving the evaluations the old two-grid path
+     * performed. The mask classifies each coarse cell by the average of its four
+     * corners, i.e. the sign at the cell centre.
+     */
+    public static Sample implicitAndRegion(Expression g, boolean shadePositive,
+                                           GraphWindow w, int gw, int gh, int depth) {
+        if (gw <= 0 || gh <= 0) {
+            return new Sample(List.of(), new boolean[0][0]);
         }
-        for (int j = 0; j <= gh; j++) {
-            for (int i = 0; i <= gw; i++) {
-                v[j][i] = g.at(XVAR, xs[i], YVAR, ys[j]);
-            }
-        }
-        List<Segment> out = new ArrayList<>();
+        double[][] v = evalGrid(g, w, gw, gh);
+        List<Segment> segs = contour(g, w, gw, gh, v, depth);
+        boolean[][] mask = new boolean[gh][gw];
         for (int j = 0; j < gh; j++) {
             for (int i = 0; i < gw; i++) {
-                cell(out, xs[i], xs[i + 1], ys[j], ys[j + 1],
-                        v[j][i], v[j][i + 1], v[j + 1][i], v[j + 1][i + 1]);
+                double avg = (v[j][i] + v[j][i + 1] + v[j + 1][i] + v[j + 1][i + 1]) / 4;
+                mask[j][i] = !Double.isNaN(avg)
+                        && (shadePositive ? avg > 0 : avg < 0);
+            }
+        }
+        return new Sample(segs, mask);
+    }
+
+    private static double[][] evalGrid(Expression g, GraphWindow w, int gw, int gh) {
+        double[][] v = new double[gh + 1][gw + 1];
+        for (int j = 0; j <= gh; j++) {
+            double y = w.yMin + w.yRange() * j / gh;
+            for (int i = 0; i <= gw; i++) {
+                double x = w.xMin + w.xRange() * i / gw;
+                v[j][i] = g.at(XVAR, x, YVAR, y);
+            }
+        }
+        return v;
+    }
+
+    private static List<Segment> contour(Expression g, GraphWindow w, int gw, int gh,
+                                         double[][] v, int depth) {
+        List<Segment> out = new ArrayList<>();
+        if (depth <= 0) {
+            contourFromGrid(out, w, gw, gh, v);
+            return out;
+        }
+        int scale = 1 << depth;                 // fine cells per coarse cell
+        int fw = gw * scale;                    // fine lattice width (index domain)
+        int fh = gh * scale;
+        long budget = Math.max(4096, (long) (gw + 1) * (gh + 1) * 4);
+        Map<Long, Double> memo = new HashMap<>();
+        long[] evals = {0};
+        for (int j = 0; j < gh; j++) {
+            for (int i = 0; i < gw; i++) {
+                if (crossing(v[j][i], v[j][i + 1], v[j + 1][i], v[j + 1][i + 1])) {
+                    refine(g, w, gw, gh, fw, fh, scale, v, memo, evals, budget,
+                            i * scale, j * scale, (i + 1) * scale, (j + 1) * scale, out);
+                }
             }
         }
         return out;
+    }
+
+    /** Plain marching squares over the coarse grid (depth 0 fallback). */
+    private static void contourFromGrid(List<Segment> out, GraphWindow w, int gw, int gh,
+                                        double[][] v) {
+        for (int j = 0; j < gh; j++) {
+            for (int i = 0; i < gw; i++) {
+                cell(out, w.xMin + w.xRange() * i / gw, w.xMin + w.xRange() * (i + 1) / gw,
+                        w.yMin + w.yRange() * j / gh, w.yMin + w.yRange() * (j + 1) / gh,
+                        v[j][i], v[j][i + 1], v[j + 1][i], v[j + 1][i + 1]);
+            }
+        }
+    }
+
+    /**
+     * Sub-divides one coarse cell down to {@code scale}×{@code scale} fine cells.
+     * Vertex values are memoised by their fine-lattice position so shared edges
+     * between neighbouring cells are evaluated once (mirroring the point reuse
+     * in the Bernstein implicit algorithm). Cells that no longer cross the
+     * contour are pruned; once the evaluation budget is spent the remaining
+     * cells degrade to their current resolution rather than blocking the frame.
+     */
+    private static void refine(Expression g, GraphWindow w, int gw, int gh,
+                               int fw, int fh, int scale, double[][] base,
+                               Map<Long, Double> memo, long[] evals, long budget,
+                               int ax, int ay, int bx, int by, List<Segment> out) {
+        int cx = (ax + bx) >>> 1;
+        int cy = (ay + by) >>> 1;
+        if (cx == ax || cy == ay || evals[0] > budget) {
+            leaf(g, w, gw, gh, fw, fh, scale, base, memo, evals, ax, ay, bx, by, out);
+            return;
+        }
+        // Evaluate the new lattice vertices once; children look them up.
+        double a = val(g, w, gw, gh, fw, fh, scale, base, memo, evals, ax, ay);
+        double b = val(g, w, gw, gh, fw, fh, scale, base, memo, evals, bx, ay);
+        double c = val(g, w, gw, gh, fw, fh, scale, base, memo, evals, ax, by);
+        double d = val(g, w, gw, gh, fw, fh, scale, base, memo, evals, bx, by);
+        double xm = val(g, w, gw, gh, fw, fh, scale, base, memo, evals, cx, ay);
+        double xM = val(g, w, gw, gh, fw, fh, scale, base, memo, evals, cx, by);
+        double yL = val(g, w, gw, gh, fw, fh, scale, base, memo, evals, ax, cy);
+        double yR = val(g, w, gw, gh, fw, fh, scale, base, memo, evals, bx, cy);
+        double m = val(g, w, gw, gh, fw, fh, scale, base, memo, evals, cx, cy);
+        if (crossing(a, xm, yL, m)) {
+            refine(g, w, gw, gh, fw, fh, scale, base, memo, evals, budget, ax, ay, cx, cy, out);
+        }
+        if (crossing(xm, b, m, yR)) {
+            refine(g, w, gw, gh, fw, fh, scale, base, memo, evals, budget, cx, ay, bx, cy, out);
+        }
+        if (crossing(yL, m, c, xM)) {
+            refine(g, w, gw, gh, fw, fh, scale, base, memo, evals, budget, ax, cy, cx, by, out);
+        }
+        if (crossing(m, yR, xM, d)) {
+            refine(g, w, gw, gh, fw, fh, scale, base, memo, evals, budget, cx, cy, bx, by, out);
+        }
+    }
+
+    /** Emits the marching-square cell for one fine lattice square. */
+    private static void leaf(Expression g, GraphWindow w, int gw, int gh,
+                             int fw, int fh, int scale, double[][] base,
+                             Map<Long, Double> memo, long[] evals,
+                             int ax, int ay, int bx, int by, List<Segment> out) {
+        double vtl = val(g, w, gw, gh, fw, fh, scale, base, memo, evals, ax, ay);
+        double vtr = val(g, w, gw, gh, fw, fh, scale, base, memo, evals, bx, ay);
+        double vbl = val(g, w, gw, gh, fw, fh, scale, base, memo, evals, ax, by);
+        double vbr = val(g, w, gw, gh, fw, fh, scale, base, memo, evals, bx, by);
+        cell(out, w.xMin + w.xRange() * ax / fw, w.xMin + w.xRange() * bx / fw,
+                w.yMin + w.yRange() * ay / fh, w.yMin + w.yRange() * by / fh,
+                vtl, vtr, vbl, vbr);
+    }
+
+    private static double val(Expression g, GraphWindow w, int gw, int gh,
+                              int fw, int fh, int scale, double[][] base,
+                              Map<Long, Double> memo, long[] evals,
+                              int px, int py) {
+        if (px % scale == 0 && py % scale == 0 && px / scale <= gw && py / scale <= gh) {
+            return base[py / scale][px / scale];
+        }
+        long key = ((long) px << 32) | (py & 0xffffffffL);
+        Double known = memo.get(key);
+        if (known != null) {
+            return known;
+        }
+        double x = w.xMin + w.xRange() * px / fw;
+        double y = w.yMin + w.yRange() * py / fh;
+        double value = g.at(XVAR, x, YVAR, y);
+        evals[0]++;
+        memo.put(key, value);
+        return value;
+    }
+
+    /** Whether the quad contains a sign change (NaN corners count as neither). */
+    private static boolean crossing(double tl, double tr, double bl, double br) {
+        boolean pos = false;
+        boolean neg = false;
+        if (!Double.isNaN(tl)) {
+            if (tl > 0) {
+                pos = true;
+            } else {
+                neg = true;
+            }
+        }
+        if (!Double.isNaN(tr)) {
+            if (tr > 0) {
+                pos = true;
+            } else {
+                neg = true;
+            }
+        }
+        if (!Double.isNaN(bl)) {
+            if (bl > 0) {
+                pos = true;
+            } else {
+                neg = true;
+            }
+        }
+        if (!Double.isNaN(br)) {
+            if (br > 0) {
+                pos = true;
+            } else {
+                neg = true;
+            }
+        }
+        return pos && neg;
     }
 
     private static void cell(List<Segment> out, double x0, double x1, double y0, double y1,
@@ -229,8 +512,10 @@ public final class Sampler {
     }
 
     /**
-     * Boolean grid marking where g &gt; 0 (shadePositive) or g &lt; 0 holds.
-     * Used to fill an inequality's solution region.
+     * Boolean grid marking where g &gt; 0 (shadePositive) or g &lt; 0 holds at
+     * each cell centre. Used to fill an inequality's solution region. Graphs
+     * prefer {@link #implicitAndRegion}, which shares the contour's vertex grid
+     * instead of re-sampling.
      */
     public static boolean[][] region(Expression g, boolean shadePositive,
                                      GraphWindow w, int gw, int gh) {

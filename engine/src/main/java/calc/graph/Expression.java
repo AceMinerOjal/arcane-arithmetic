@@ -16,6 +16,7 @@ public final class Expression {
 
     private final Node ast;
     private final Environment env;
+    private long evaluations;
 
     public Expression(String src, Environment env) {
         this.ast = new Parser(new Lexer(src).lex()).parse();
@@ -23,11 +24,21 @@ public final class Expression {
     }
 
     public double value() {
+        evaluations++;
         try {
             return ast.eval(env).toDecimal();
         } catch (CalcException | ArithmeticException e) {
             return Double.NaN;
         }
+    }
+
+    /**
+     * Number of evaluations performed since construction. Used by the graph
+     * tests to assert that the samplers stay within their evaluation budget.
+     * Package-private on purpose: it is a diagnostic, not part of the API.
+     */
+    long evaluations() {
+        return evaluations;
     }
 
     public double at(String v, double x) {

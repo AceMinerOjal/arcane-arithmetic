@@ -81,6 +81,23 @@ class GraphTest {
     }
 
     @Test
+    void functionBreaksAtEvenPowerPole() {
+        Environment env = new Environment();
+        // 1/(x-3)^2 never changes sign, so the old sign-based check bridged the
+        // pole. The viewport margin / jump rules must split it at any column
+        // alignment (width 800 used to place symmetric columns around x=3).
+        Expression f = new Expression("1/(x-3)^2", env);
+        GraphWindow w = new GraphWindow(-5, 5, -5, 5);
+        List<Sampler.Segment> segs = Sampler.function(f, w, 800);
+        assertTrue(segs.size() >= 2, "expected a break at x=3, got " + segs.size());
+        for (Sampler.Segment s : segs) {
+            for (int i = 1; i < s.size(); i++) {
+                assertFalse(s.xs()[i - 1] < 3 && s.xs()[i] > 3, "segment bridges x=3");
+            }
+        }
+    }
+
+    @Test
     void implicitCircleLiesOnRadius() {
         Environment env = new Environment();
         Expression g = Relations.implicit("x^2+y^2=9", env);
@@ -91,6 +108,91 @@ class GraphTest {
             for (int i = 0; i < s.size(); i++) {
                 double r2 = s.xs()[i] * s.xs()[i] + s.ys()[i] * s.ys()[i];
                 assertTrue(Math.abs(r2 - 9) < 0.15, "point not on circle: r2=" + r2);
+            }
+        }
+    }
+
+    @Test
+    void implicitAdaptiveSubdivisionStaysOnCurveWithinBudget() {
+        Environment env = new Environment();
+        Expression g = Relations.implicit("x^2+y^2=9", env);
+        GraphWindow w = new GraphWindow(-5, 5, -5, 5);
+        // Coarse 64x64 grid, refined 3 levels where the contour crosses.
+        List<Sampler.Segment> segs = Sampler.implicit(g, w, 64, 64, 3);
+        assertFalse(segs.isEmpty());
+        int points = 0;
+        for (Sampler.Segment s : segs) {
+            points += s.size();
+            for (int i = 0; i < s.size(); i++) {
+                double r2 = s.xs()[i] * s.xs()[i] + s.ys()[i] * s.ys()[i];
+                assertTrue(Math.abs(r2 - 9) < 0.15, "point not on circle: r2=" + r2);
+            }
+        }
+        // The old uniform 140x140 grid cost ~20k evaluations everywhere; the
+        // adaptive pass spends far less while resolving the contour finer.
+        assertTrue(points > 100, "contour too coarse: " + points);
+        assertTrue(g.evaluations() < 12000,
+                "adaptive implicit used too many evaluations: " + g.evaluations());
+    }
+
+    @Test
+    void implicitAndRegionSharesOneGrid() {
+        Environment env = new Environment();
+        Relations.Relation rel = Relations.relation("y<x^2", env);
+        GraphWindow w = new GraphWindow(-3, 3, -1, 4);
+        Sampler.Sample sample =
+                Sampler.implicitAndRegion(rel.g(), rel.shadePositive(), w, 64, 64, 3);
+        assertFalse(sample.segments().isEmpty());
+        assertEquals(64, sample.mask().length);
+        assertEquals(64, sample.mask()[0].length);
+        assertTrue(rel.g().evaluations() < 12000,
+                "shared grid used too many evaluations: " + rel.g().evaluations());
+    }
+
+    @Test
+    void fastParametricRespectsPixelStep() {
+        Environment env = new Environment();
+        Expression fx = new Expression("cos(t)", env);
+        Expression fy = new Expression("sin(t)", env);
+        GraphWindow w = new GraphWindow(-2, 2, -2, 2);
+        w.fitAspect(800, 800);
+        // Loop many times: consecutive parameter samples are far apart, so the
+        // sampler must bisect until each screen-space step is a few pixels.
+        List<Sampler.Segment> segs = Sampler.parametric(fx, fy, 0, 400 * Math.PI, w, 800, 800);
+        assertFalse(segs.isEmpty());
+        double scale = 800 / 4.0; // world -> pixels (xRange 4 over 800 px)
+        for (Sampler.Segment s : segs) {
+            for (int i = 1; i < s.size(); i++) {
+                double dx = Math.abs(s.xs()[i] - s.xs()[i - 1]) * scale;
+                double dy = Math.abs(s.ys()[i] - s.ys()[i - 1]) * scale;
+                assertTrue(dx <= 15 && dy <= 15,
+                        "screen step too large: dx=" + dx + " dy=" + dy);
+            }
+        }
+    }
+
+    @Test
+    void polarRosePointsAreExact() {
+        Environment env = new Environment();
+        env.setAngleUnit(calc.engine.Angles.Unit.RAD);
+        Expression r = new Expression("3cos(3\u03b8)", env);
+        GraphWindow w = new GraphWindow(-5, 5, -5, 5);
+        w.fitAspect(800, 800);
+        List<Sampler.Segment> segs = Sampler.polar(r, calc.engine.Angles.Unit.RAD,
+                0, 2 * Math.PI, w, 800, 800);
+        assertFalse(segs.isEmpty());
+        // For a polar curve sampled from r = 3cos(3theta), every traced point
+        // must satisfy r = 3cos(3*atan2(y, x)) (the identity also holds where
+        // r is negative). Skip the cusps at the origin, where the angle is
+        // undefined.
+        for (Sampler.Segment s : segs) {
+            for (int i = 0; i < s.size(); i++) {
+                double rr = Math.hypot(s.xs()[i], s.ys()[i]);
+                if (rr < 0.05) {
+                    continue;
+                }
+                double th = Math.atan2(s.ys()[i], s.xs()[i]);
+                assertEquals(3 * Math.cos(3 * th), rr, 1e-6);
             }
         }
     }

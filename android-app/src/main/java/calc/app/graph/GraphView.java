@@ -190,14 +190,33 @@ public class GraphView extends View {
     }
 
     private void sample() {
-        sampleInternal(getWidth(), getHeight(), sliderDrag ? 80 : 140, sliderDrag ? 64 : 120, sliderDrag ? 80 : 140, sliderDrag ? 64 : 120);
+        sampleInternal(getWidth(), getHeight(),
+                sliderDrag ? IMPLICIT_BASE_DRAG : IMPLICIT_BASE);
     }
 
-    private void sampleInternal(int w, int h, int res, int maskRes, int implicitRes, int implicitMaskRes) {
+    // Implicit curves start from a coarse grid; only the cells the contour
+    // crosses are sub-divided (to IMPLICIT_LEAF_PX-sized leaves), so smooth
+    // regions cost nothing. See Sampler for the GeoGebra-derived algorithm.
+    private static final int IMPLICIT_BASE = 96;
+    private static final int IMPLICIT_BASE_DRAG = 56;
+    private static final int IMPLICIT_BASE_EXPORT = 128;
+    private static final double IMPLICIT_LEAF_PX = 3.0;
+
+    private static int implicitDepth(int width, int base) {
+        if (base <= 0 || width <= 0) {
+            return 1;
+        }
+        double cellPx = (double) width / base;
+        int d = (int) Math.ceil(Math.log(Math.max(cellPx / IMPLICIT_LEAF_PX, 1)) / Math.log(2));
+        return Math.max(1, Math.min(4, d));
+    }
+
+    private void sampleInternal(int w, int h, int base) {
         cache.clear();
         if (w <= 0) {
             return;
         }
+        int depth = implicitDepth(w, base);
         for (GraphSeries s : series) {
             Cache c = new Cache();
             switch (s.kind) {
@@ -209,12 +228,14 @@ public class GraphView extends View {
                     c.segs = Sampler.polar(s.f1, currentAngleUnit(),
                             range[0], range[1], window, w, h);
                 }
-                case IMPLICIT -> c.segs = Sampler.implicit(s.f1, window, implicitRes, implicitRes);
+                case IMPLICIT -> c.segs = Sampler.implicit(s.f1, window, base, base, depth);
                 case INEQUALITY -> {
-                    c.segs = Sampler.implicit(s.f1, window, implicitRes, implicitRes);
-                    c.mask = Sampler.region(s.f1, s.shadePositive, window, implicitMaskRes, implicitMaskRes);
-                    c.maskW = implicitMaskRes;
-                    c.maskH = implicitMaskRes;
+                    Sampler.Sample sample =
+                            Sampler.implicitAndRegion(s.f1, s.shadePositive, window, base, base, depth);
+                    c.segs = sample.segments();
+                    c.mask = sample.mask();
+                    c.maskW = base;
+                    c.maskH = base;
                 }
                 default -> { }
             }
@@ -547,7 +568,7 @@ public class GraphView extends View {
     }
 
     private void sampleFor(int w, int h) {
-        sampleInternal(w, h, 140, 120, 220, 160);
+        sampleInternal(w, h, IMPLICIT_BASE_EXPORT);
     }
 
     private static double niceStep(double range, int divisions) {
