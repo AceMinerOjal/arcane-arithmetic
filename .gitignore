@@ -1,8 +1,22 @@
+# Build outputs
 build/
 .gradle/
+*.apk
+
+# IDE
 .idea/
 *.iml
+
+# Local machine configuration
 local.properties
+
+# Release signing (never commit)
+keystore.properties
+*.jks
+*.keystore
+
+# Third-party reference checkouts (see reference/README if present)
 reference/
-*.apk
+
+# Scratch
 out/

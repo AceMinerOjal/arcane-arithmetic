@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Make wrapper executable
+        run: chmod +x ./gradlew
+
+      - name: Engine unit tests
+        run: ./gradlew :engine:test --console=plain
+
+      - name: Assemble debug APK + lint
+        run: ./gradlew :android-app:assembleDebug :android-app:lint --console=plain
+
+      - name: Assemble release APK (R8 on)
+        run: ./gradlew :android-app:assembleRelease --console=plain
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug
+          path: android-app/build/outputs/apk/debug/*.apk
+          if-no-files-found: warn

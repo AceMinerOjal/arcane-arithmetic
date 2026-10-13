@@ -1,0 +1,35 @@
+# Changelog
+
+All notable changes to this project are documented here. The format is based on
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project aims to
+follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+- Gradle version catalog (`gradle/libs.versions.toml`).
+- CI workflow (`.github/workflows/ci.yml`): engine tests, debug + release builds, lint.
+- README and this changelog.
+- Release hardening: R8 + resource shrinking, optional `keystore.properties` signing,
+  backup/data-extraction rules, predictive-back support.
+- Graph PNG export now writes to the system `Pictures` library (API 29+); graph
+  **Share** sends the rendered image via the app's `ExportProvider`.
+- `app_name` string resource and further string extraction.
+
+### Changed
+- Simplified the integer-exponent guard in `Rational.pow` and made
+  `DegreeMarked.equals`/`hashCode` mutually consistent.
+
+### Fixed
+- Graph share caption no longer uses the old "AndCalc" name.
+
+## Milestones (pre-release)
+
+- **m1** pure-Java engine (exact rationals/decimals, lexer, Pratt parser, functions).
+- **m2/m3** 991EX keypad, natural 2D textbook display, `MathView` renderer, themes.
+- **m4** function parity, calculus special forms, constants, unit conversion, steps.
+- **m5** STAT, DISTRIBUTION, TABLE.
+- **m6** COMPLEX, BASE-N, MATRIX, VECTOR, EQUATION, RATIO.
+- **m7** GRAPH tab (functions, implicit, inequalities, parametric, polar, sliders).
+- **m8** persistence, variables tab, graph performance, accessibility.
+- **m9** branding, Quick Settings tile, immersive mode, package split, i18n, lint.

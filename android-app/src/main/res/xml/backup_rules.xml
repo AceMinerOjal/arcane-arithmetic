@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Full backup (API 23-30) rules: back up the calculator's preferences so stored
+  variables, history and settings survive a reinstall or device transfer.
+-->
+<full-backup-content>
+    <include domain="sharedpref" path="and_calc.xml" />
+</full-backup-content>

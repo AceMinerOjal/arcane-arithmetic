@@ -1,9 +1,20 @@
+import java.util.Properties
+
 plugins {
     id 'com.android.application'
 }
 
 group = 'calc'
 version = '0.1.0'
+
+// Optional release signing: create android-app/keystore.properties (git-ignored)
+// with storeFile/storePassword/keyAlias/keyPassword to sign release builds.
+// Without it, release builds are unsigned (debug-signed installs still work).
+def keystorePropsFile = rootProject.file('keystore.properties')
+def keystoreProps = new Properties()
+if (keystorePropsFile.exists()) {
+    keystorePropsFile.withInputStream { keystoreProps.load(it) }
+}
 
 android {
     namespace 'calc.app'
@@ -15,11 +26,29 @@ android {
         targetSdk 36
         versionCode 1
         versionName '0.1.0'
+        resourceConfigurations += ['en']
+    }
+
+    signingConfigs {
+        release {
+            if (keystorePropsFile.exists()) {
+                storeFile rootProject.file(keystoreProps['storeFile'])
+                storePassword keystoreProps['storePassword']
+                keyAlias keystoreProps['keyAlias']
+                keyPassword keystoreProps['keyPassword']
+            }
+        }
     }
 
     buildTypes {
         release {
-            minifyEnabled false
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'),
+                    'proguard-rules.pro'
+            if (keystorePropsFile.exists()) {
+                signingConfig signingConfigs.release
+            }
         }
     }
 
