@@ -1,4 +1,4 @@
-package calc.app;
+package calc.app.data;
 
 import android.content.Context;
 import android.content.SharedPreferences;

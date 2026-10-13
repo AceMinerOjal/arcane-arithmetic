@@ -1,6 +1,7 @@
-package calc.app;
+package calc.app.ui;
+import calc.app.R;
+import calc.app.data.AppSettings;
 
-import android.app.Activity;
 import android.graphics.Typeface;
 import android.os.Bundle;
 import android.text.InputType;
@@ -23,7 +24,7 @@ import calc.engine.stats.Distributions;
  * DISTRIBUTION mode (guide section 5.9): Normal (incl. inverse), Binomial,
  * Poisson, Geometric and Hypergeometric PDF/CDF.
  */
-public class DistributionActivity extends Activity {
+public class DistributionActivity extends BaseActivity {
 
     private AppSettings settings;
 
@@ -57,7 +58,7 @@ public class DistributionActivity extends Activity {
         root.setPadding(dp(16), dp(16), dp(16), dp(16));
 
         TextView title = new TextView(this);
-        title.setText("DISTRIBUTION");
+        title.setText(R.string.title_distribution);
         title.setTextColor(Palette.mauve);
         title.setTextSize(18);
         title.setPadding(0, 0, 0, dp(12));
@@ -91,12 +92,12 @@ public class DistributionActivity extends Activity {
         }
 
         Button pdf = new Button(this);
-        pdf.setText("PDF / value");
+        pdf.setText(R.string.dist_pdf);
         pdf.setOnClickListener(v -> calc(false));
         root.addView(pdf);
 
         Button cdf = new Button(this);
-        cdf.setText("CDF / cumulative");
+        cdf.setText(R.string.dist_cdf);
         cdf.setOnClickListener(v -> calc(true));
         root.addView(cdf);
 
@@ -143,7 +144,7 @@ public class DistributionActivity extends Activity {
             }
             results.setText(Formatter.format(out, settings.digits(), Formatter.Mode.DECIMAL));
         } catch (CalcException | NumberFormatException e) {
-            results.setText("Error: " + e.getMessage());
+            results.setText(getString(R.string.error_message, e.getMessage()));
         }
     }
 

@@ -199,15 +199,15 @@ public final class Sampler {
         boolean bl = vBL > 0;
         boolean br = vBR > 0;
         List<double[]> pts = new ArrayList<>();
-        // Bottom edge (BL-BR, y = y0), Left (TL-BL), Top (TL-TR, y = y1), Right (TR-BR).
+        // Bottom edge (BL-BR, y = y1), Left (TL-BL), Top (TL-TR, y = y0), Right (TR-BR).
         if (bl != br) {
-            pts.add(new double[]{lerp(x0, x1, vBL, vBR), y0});
+            pts.add(new double[]{lerp(x0, x1, vBL, vBR), y1});
         }
         if (tl != bl) {
             pts.add(new double[]{x0, lerp(y0, y1, vTL, vBL)});
         }
         if (tl != tr) {
-            pts.add(new double[]{lerp(x0, x1, vTL, vTR), y1});
+            pts.add(new double[]{lerp(x0, x1, vTL, vTR), y0});
         }
         if (tr != br) {
             pts.add(new double[]{x1, lerp(y0, y1, vTR, vBR)});

@@ -1,6 +1,6 @@
-package calc.app;
+package calc.app.ui;
+import calc.app.R;
 
-import android.app.Activity;
 import android.graphics.Typeface;
 import android.os.Bundle;
 import android.text.InputType;
@@ -28,7 +28,7 @@ import calc.engine.Rational;
  * exact Gauss-Jordan, polynomial roots (degree 2/3/4, real and complex),
  * quadratic inequalities, and a numeric Newton solver.
  */
-public class EquationActivity extends Activity {
+public class EquationActivity extends BaseActivity {
 
     private final Environment env = new Environment();
 
@@ -60,7 +60,7 @@ public class EquationActivity extends Activity {
         scroll.addView(content);
 
         TextView title = new TextView(this);
-        title.setText("EQUATION");
+        title.setText(R.string.title_equation);
         title.setTextColor(Palette.mauve);
         title.setTextSize(18);
         title.setPadding(0, 0, 0, dp(12));
@@ -179,7 +179,7 @@ public class EquationActivity extends Activity {
             }
             results.setText(sb.toString().trim());
         } catch (CalcException | NumberFormatException e) {
-            results.setText("Error: " + e.getMessage());
+            results.setText(getString(R.string.error_message, e.getMessage()));
         }
     }
 
@@ -201,7 +201,7 @@ public class EquationActivity extends Activity {
             }
             results.setText(sb.toString().trim());
         } catch (CalcException | NumberFormatException e) {
-            results.setText("Error: " + e.getMessage());
+            results.setText(getString(R.string.error_message, e.getMessage()));
         }
     }
 
@@ -215,9 +215,9 @@ public class EquationActivity extends Activity {
             };
             String s = EquationSolver.solveQuadraticInequality(
                     value(ineq[0]), value(ineq[1]), value(ineq[2]), rel);
-            results.setText("Solution: " + s);
+            results.setText(getString(R.string.eq_solution, s));
         } catch (CalcException | NumberFormatException e) {
-            results.setText("Error: " + e.getMessage());
+            results.setText(getString(R.string.error_message, e.getMessage()));
         }
     }
 
@@ -233,9 +233,9 @@ public class EquationActivity extends Activity {
                     return Double.NaN;
                 }
             }, g);
-            results.setText("x = " + fmt(root));
+            results.setText(getString(R.string.eq_root, fmt(root)));
         } catch (CalcException | NumberFormatException e) {
-            results.setText("Error: " + e.getMessage());
+            results.setText(getString(R.string.error_message, e.getMessage()));
         }
     }
 

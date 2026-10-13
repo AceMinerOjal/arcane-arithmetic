@@ -21,6 +21,7 @@ import java.util.List;
 public class MathView extends View {
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint caretPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private float padPx;
 
     private DisplayNode tree;
@@ -42,6 +43,7 @@ public class MathView extends View {
         super(context, attrs);
         paint.setTypeface(Typeface.MONOSPACE);
         paint.setColor(0xFFCDD6F4);
+        caretPaint.setColor(0xFFA6E3A1);
         setTextSizeSp(20f);
         padPx = 2f * getResources().getDisplayMetrics().density;
     }
@@ -149,10 +151,8 @@ public class MathView extends View {
                 top = oy + fm.ascent;
                 bottom = oy + fm.descent;
             }
-            Paint cp = new Paint(paint);
-            cp.setStrokeWidth(Math.max(2f, paint.getTextSize() * 0.06f));
-            cp.setColor(0xFFA6E3A1);
-            canvas.drawLine(x, top, x, bottom, cp);
+            caretPaint.setStrokeWidth(Math.max(2f, paint.getTextSize() * 0.06f));
+            canvas.drawLine(x, top, x, bottom, caretPaint);
         }
     }
 

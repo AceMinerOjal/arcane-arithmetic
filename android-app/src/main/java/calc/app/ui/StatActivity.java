@@ -1,6 +1,7 @@
-package calc.app;
+package calc.app.ui;
+import calc.app.R;
+import calc.app.data.AppSettings;
 
-import android.app.Activity;
 import android.graphics.Typeface;
 import android.os.Bundle;
 import android.text.InputType;
@@ -26,7 +27,7 @@ import calc.engine.stats.Stats2Var;
  * STAT mode (guide section 5.3): one-variable summary and two-variable
  * regression. Values are entered as whitespace/comma separated lists.
  */
-public class StatActivity extends Activity {
+public class StatActivity extends BaseActivity {
 
     private AppSettings settings;
 
@@ -108,7 +109,7 @@ public class StatActivity extends Activity {
         root.addView(predictInput);
 
         Button compute = new Button(this);
-        compute.setText("Compute");
+        compute.setText(R.string.stat_compute);
         compute.setOnClickListener(v -> compute());
         root.addView(compute);
 
@@ -150,7 +151,7 @@ public class StatActivity extends Activity {
             double[] freq = parse(freqInput.getText().toString());
             int idx = type.getSelectedItemPosition();
             if (x == null) {
-                results.setText("Enter X values.");
+                results.setText(R.string.stat_enter_x);
                 return;
             }
             StringBuilder sb = new StringBuilder();
@@ -174,7 +175,7 @@ public class StatActivity extends Activity {
             } else {
                 double[] y = parse(yInput.getText().toString());
                 if (y == null || y.length != x.length) {
-                    results.setText("Y count must match X count.");
+                    results.setText(R.string.stat_y_count);
                     return;
                 }
                 Stats2Var.Result s = Stats2Var.compute(x, y, freq);
@@ -202,7 +203,7 @@ public class StatActivity extends Activity {
             }
             results.setText(sb.toString());
         } catch (CalcException | NumberFormatException e) {
-            results.setText("Error: " + e.getMessage());
+            results.setText(getString(R.string.error_message, e.getMessage()));
         }
     }
 

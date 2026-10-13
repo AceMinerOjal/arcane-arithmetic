@@ -1,4 +1,4 @@
-package calc.app;
+package calc.app.data;
 
 import android.content.Context;
 import android.content.SharedPreferences;
@@ -162,7 +162,9 @@ public final class AppSettings {
                 if (sl.length() > 0) {
                     sl.append(SEP);
                 }
-                sl.append(s.name == null ? "" : s.name).append('=').append(s.value);
+                sl.append(s.name == null ? "" : s.name).append('=').append(s.value)
+                        .append(';').append(s.min).append(';').append(s.max)
+                        .append(';').append(s.step);
             }
         }
         SharedPreferences.Editor e = prefs.edit();
@@ -187,8 +189,16 @@ public final class AppSettings {
                 continue;
             }
             try {
-                out.add(calc.graph.Slider.of(s.substring(0, eq),
-                        Double.parseDouble(s.substring(eq + 1))));
+                String rest = s.substring(eq + 1);
+                String[] parts = rest.split(";");
+                calc.graph.Slider sl = calc.graph.Slider.of(s.substring(0, eq),
+                        Double.parseDouble(parts[0]));
+                if (parts.length >= 4) {
+                    sl.min = Double.parseDouble(parts[1]);
+                    sl.max = Double.parseDouble(parts[2]);
+                    sl.step = Double.parseDouble(parts[3]);
+                }
+                out.add(sl);
             } catch (RuntimeException ignore) {
                 // skip malformed entry
             }

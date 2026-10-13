@@ -1,6 +1,7 @@
-package calc.app;
+package calc.app.ui;
+import calc.app.R;
+import calc.app.data.AppSettings;
 
-import android.app.Activity;
 import android.graphics.Typeface;
 import android.os.Bundle;
 import android.text.InputType;
@@ -23,7 +24,7 @@ import java.util.List;
  * TABLE mode (guide section 5.5): evaluate f(x) and g(x) over start..end step,
  * reusing the single evaluator with X bound per row.
  */
-public class TableActivity extends Activity {
+public class TableActivity extends BaseActivity {
 
     private AppSettings settings;
     private Environment env;
@@ -49,7 +50,7 @@ public class TableActivity extends Activity {
         root.setPadding(dp(16), dp(16), dp(16), dp(16));
 
         TextView title = new TextView(this);
-        title.setText("TABLE");
+        title.setText(R.string.title_table);
         title.setTextColor(Palette.mauve);
         title.setTextSize(18);
         title.setPadding(0, 0, 0, dp(12));
@@ -76,7 +77,7 @@ public class TableActivity extends Activity {
         root.addView(stepInput);
 
         Button gen = new Button(this);
-        gen.setText("Generate");
+        gen.setText(R.string.table_generate);
         gen.setOnClickListener(v -> generate());
         root.addView(gen);
 
@@ -118,7 +119,7 @@ public class TableActivity extends Activity {
             }
             results.setText(sb.toString());
         } catch (CalcException | NumberFormatException e) {
-            results.setText("Error: " + e.getMessage());
+            results.setText(getString(R.string.error_message, e.getMessage()));
         }
     }
 

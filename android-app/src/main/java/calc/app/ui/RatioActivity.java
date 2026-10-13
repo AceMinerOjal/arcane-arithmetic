@@ -1,6 +1,6 @@
-package calc.app;
+package calc.app.ui;
+import calc.app.R;
 
-import android.app.Activity;
 import android.graphics.Typeface;
 import android.os.Bundle;
 import android.text.InputType;
@@ -19,7 +19,7 @@ import calc.engine.Ratio;
  * RATIO mode (guide 5.11): solves {@code a:b = c:d} for one unknown term and
  * reduces ratios to lowest terms.
  */
-public class RatioActivity extends Activity {
+public class RatioActivity extends BaseActivity {
 
     private static final String[] UNKNOWN = {"a", "b", "c", "d"};
 
@@ -37,14 +37,14 @@ public class RatioActivity extends Activity {
         root.setPadding(dp(16), dp(16), dp(16), dp(16));
 
         TextView title = new TextView(this);
-        title.setText("RATIO");
+        title.setText(R.string.title_ratio);
         title.setTextColor(Palette.mauve);
         title.setTextSize(18);
         title.setPadding(0, 0, 0, dp(12));
         root.addView(title);
 
         TextView hint = new TextView(this);
-        hint.setText("a : b = c : d  —  leave the unknown blank and select it");
+        hint.setText(R.string.ratio_hint);
         hint.setTextColor(Palette.subtext1);
         root.addView(hint);
 
@@ -70,14 +70,14 @@ public class RatioActivity extends Activity {
         }
 
         Button solve = new Button(this);
-        solve.setText("Solve");
+        solve.setText(R.string.ratio_solve);
         solve.setAllCaps(false);
         solve.setTextColor(Palette.text);
         solve.setOnClickListener(v -> solve());
         root.addView(solve);
 
         Button simplify = new Button(this);
-        simplify.setText("Simplify a : b");
+        simplify.setText(R.string.ratio_simplify);
         simplify.setAllCaps(false);
         simplify.setTextColor(Palette.text);
         simplify.setOnClickListener(v -> simplify());
@@ -102,9 +102,9 @@ public class RatioActivity extends Activity {
             }
             String x = Ratio.solve(v[0], v[1], v[2], v[3], missing);
             String[] names = {"a", "b", "c", "d"};
-            results.setText(names[missing] + " = " + x);
+            results.setText(getString(R.string.ratio_result, names[missing], x));
         } catch (CalcException | NumberFormatException e) {
-            results.setText("Error: " + e.getMessage());
+            results.setText(getString(R.string.error_message, e.getMessage()));
         }
     }
 
@@ -114,7 +114,7 @@ public class RatioActivity extends Activity {
             long y = Math.round(value(fields[1]));
             results.setText(Ratio.simplify(x, y));
         } catch (CalcException | NumberFormatException e) {
-            results.setText("Error: " + e.getMessage());
+            results.setText(getString(R.string.error_message, e.getMessage()));
         }
     }
 

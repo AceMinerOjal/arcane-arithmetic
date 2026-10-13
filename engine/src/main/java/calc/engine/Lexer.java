@@ -48,7 +48,7 @@ public final class Lexer {
                             && !(i + 1 < src.length() && Character.isLetter(src.charAt(i + 1)))) {
                         out.add(Token.operator(String.valueOf(c), i++));
                     } else if (Character.isLetter(c)) {
-                        out.add(readIdent());
+                        readIdent(out);
                     } else {
                         throw new CalcException(CalcException.Kind.SYNTAX, "Syntax ERROR");
                     }
@@ -91,7 +91,7 @@ public final class Lexer {
         return Token.number(text, Double.parseDouble(text), start);
     }
 
-    private Token readIdent() {
+    private void readIdent(List<Token> out) {
         int start = i;
         while (i < src.length() && Character.isLetter(src.charAt(i))) {
             i++;
@@ -103,6 +103,15 @@ public final class Lexer {
             case "m" -> TokenType.MEMORY;
             default -> TokenType.IDENT;
         };
-        return Token.of(special, text, start);
+        if (special == TokenType.IDENT && text.length() > 1
+                && !Functions.isFunction(text)
+                && !Functions.isSpecial(text)
+                && !text.equalsIgnoreCase("pi")) {
+            for (int k = 0; k < text.length(); k++) {
+                out.add(Token.of(TokenType.IDENT, String.valueOf(text.charAt(k)), start + k));
+            }
+            return;
+        }
+        out.add(Token.of(special, text, start));
     }
 }

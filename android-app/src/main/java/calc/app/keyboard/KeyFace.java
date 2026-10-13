@@ -23,14 +23,37 @@ public final class KeyFace {
         Spannable s = new SpannableString(span(k, family));
         colorize(s, k);
         b.setText(s);
-        b.setTextSize(17);
         b.setPadding(2, 0, 2, 0);
         b.setLineSpacing(0.05f, 1.0f);
+        // Let the label shrink to fit the (often narrow, oval) key instead of
+        // overflowing it; mini SHIFT/ALPHA labels scale with the base size.
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            b.setAutoSizeTextTypeUniformWithConfiguration(
+                    8, 17, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+        } else {
+            b.setTextSize(fitSize(k));
+        }
+    }
+
+    /** Fallback text size (pre-Oreo) based on the widest line of the key face. */
+    private static float fitSize(KeySpec k) {
+        int len = Math.max(k.main() == null ? 0 : k.main().length(),
+                k.shift() == null ? 0 : k.shift().length());
+        if (len <= 1) {
+            return 17f;
+        }
+        if (len == 2) {
+            return 15f;
+        }
+        if (len == 3) {
+            return 13f;
+        }
+        return 11f;
     }
 
     /** Spoken label for screen readers: main function plus SHIFT/ALPHA alternates. */
     private static String description(KeySpec k, KeypadFamily family) {
-        StringBuilder d = new StringBuilder(mainLabel(k, family));
+        StringBuilder d = new StringBuilder(spokenMain(k, family));
         String shift = shiftLabel(k, family);
         if (shift != null && !shift.isEmpty()) {
             d.append(", shift ").append(shift);
@@ -42,7 +65,7 @@ public final class KeyFace {
     }
 
     private static String span(KeySpec k, KeypadFamily family) {
-        String main = mainLabel(k, family);
+        String main = renderMain(k, family);
         String shift = shiftLabel(k, family);
         StringBuilder sb = new StringBuilder();
         if (shift != null && !shift.isEmpty()) {
@@ -53,6 +76,39 @@ public final class KeyFace {
             sb.append('\n').append("α ").append(k.alpha());
         }
         return sb.toString();
+    }
+
+    /**
+     * The glyph drawn on the key. The top row (SHIFT/ALPHA/HYP/nav/SETUP/MODE/
+     * HIST) is rendered as compact Unicode so it fits the round keys cleanly.
+     */
+    private static String renderMain(KeySpec k, KeypadFamily family) {
+        return switch (k.id()) {
+            case "SHIFT" -> "\u21e7";   // ⇧
+            case "ALPHA" -> "\u03b1";   // α
+            case "HYP" -> "hyp";
+            case "SETUP" -> "\u2699";   // ⚙
+            case "MODE" -> "\u2261";    // ≡
+            case "HIST" -> "\u27f2";    // ⟲
+            default -> mainLabel(k, family);
+        };
+    }
+
+    /** Verbose name for accessibility, independent of the drawn glyph. */
+    private static String spokenMain(KeySpec k, KeypadFamily family) {
+        return switch (k.id()) {
+            case "SHIFT" -> "SHIFT";
+            case "ALPHA" -> "ALPHA";
+            case "HYP" -> "hyperbolic";
+            case "SETUP" -> "SETTINGS";
+            case "MODE" -> "MODE";
+            case "HIST" -> "history";
+            case "NAV_UP" -> "Up";
+            case "NAV_DOWN" -> "Down";
+            case "NAV_LEFT" -> "Left";
+            case "NAV_RIGHT" -> "Right";
+            default -> mainLabel(k, family);
+        };
     }
 
     /**

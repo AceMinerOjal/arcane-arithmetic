@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Activity titles -->
+    <string name="title_base_n">BASE-N</string>
+    <string name="title_complex">COMPLEX</string>
+    <string name="title_distribution">DISTRIBUTION</string>
+    <string name="title_equation">EQUATION</string>
+    <string name="title_graph">Graph</string>
+    <string name="title_matrix">MATRIX</string>
+    <string name="title_ratio">RATIO</string>
+    <string name="title_table">TABLE</string>
+    <string name="title_variables">VARIABLES</string>
+    <string name="title_vector">VECTOR</string>
+
+    <!-- Shared -->
+    <string name="error_message">Error: %1$s</string>
+
+    <!-- Distribution -->
+    <string name="dist_pdf">PDF / value</string>
+    <string name="dist_cdf">CDF / cumulative</string>
+
+    <!-- Equation -->
+    <string name="eq_solution">Solution: %1$s</string>
+    <string name="eq_root">x = %1$s</string>
+
+    <!-- Graph -->
+    <string name="graph_sliders_title">Sliders (constant \u2192 drag)</string>
+
+    <!-- Main -->
+    <string name="status_line">%1$s  digits %2$d  %3$s%4$s%5$s</string>
+    <string name="display_digits">Display digits: %1$d</string>
+    <string name="sd_default">Default S\u21d4D: decimal (off = fraction)</string>
+    <string name="keypad_family">Keypad family</string>
+
+    <!-- Ratio -->
+    <string name="ratio_hint">a : b = c : d  \u2014  leave the unknown blank and select it</string>
+    <string name="ratio_solve">Solve</string>
+    <string name="ratio_simplify">Simplify a : b</string>
+    <string name="ratio_result">%1$s = %2$s</string>
+
+    <!-- Statistics -->
+    <string name="stat_compute">Compute</string>
+    <string name="stat_enter_x">Enter X values.</string>
+    <string name="stat_y_count">Y count must match X count.</string>
+
+    <!-- Table -->
+    <string name="table_generate">Generate</string>
+
+    <!-- Variables -->
+    <string name="vars_subtitle">Tap a row to edit; long-press to clear.</string>
+    <string name="vars_clear_all">Clear all variables</string>
+    <string name="vars_edit">Edit</string>
+    <string name="vars_saved_session">Saved session data</string>
+
+    <!-- Vector -->
+    <string name="vector_angle">angle(A, B)</string>
+</resources>

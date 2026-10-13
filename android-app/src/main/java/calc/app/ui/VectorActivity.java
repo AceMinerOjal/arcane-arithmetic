@@ -1,6 +1,7 @@
-package calc.app;
+package calc.app.ui;
+import calc.app.R;
+import calc.app.data.AppSettings;
 
-import android.app.Activity;
 import android.graphics.Typeface;
 import android.os.Bundle;
 import android.text.InputType;
@@ -19,7 +20,7 @@ import calc.engine.Vector3;
  * VECTOR mode (guide 5.7): VctA..VctD up to 3D — add, subtract, dot, cross,
  * norm, unit vector and the angle between two vectors.
  */
-public class VectorActivity extends Activity {
+public class VectorActivity extends BaseActivity {
 
     private static final String[] DIMS = {"2D", "3D"};
 
@@ -39,7 +40,7 @@ public class VectorActivity extends Activity {
         root.setPadding(dp(16), dp(16), dp(16), dp(16));
 
         TextView title = new TextView(this);
-        title.setText("VECTOR");
+        title.setText(R.string.title_vector);
         title.setTextColor(Palette.mauve);
         title.setTextSize(18);
         title.setPadding(0, 0, 0, dp(12));
@@ -75,6 +76,14 @@ public class VectorActivity extends Activity {
             root.addView(row);
         }
 
+        dim.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(android.widget.AdapterView<?> p,
+                                                  android.view.View v, int pos, long id) {
+                applyDim();
+            }
+            @Override public void onNothingSelected(android.widget.AdapterView<?> p) { }
+        });
+
         LinearLayout r1 = new LinearLayout(this);
         r1.setOrientation(LinearLayout.HORIZONTAL);
         r1.addView(button("A+B", v -> guard(() -> a().add(b()).toString())));
@@ -90,7 +99,7 @@ public class VectorActivity extends Activity {
         root.addView(r2);
 
         Button angle = new Button(this);
-        angle.setText("angle(A, B)");
+        angle.setText(R.string.vector_angle);
         angle.setTextColor(Palette.text);
         angle.setOnClickListener(v -> guard(() -> num(Math.toDegrees(a().angle(b())))));
         root.addView(angle);
@@ -133,11 +142,19 @@ public class VectorActivity extends Activity {
         settings.persistVector(dim.getSelectedItemPosition() == 0 ? 2 : 3, cells);
     }
 
+    private void applyDim() {
+        int n = dim.getSelectedItemPosition() == 0 ? 2 : 3;
+        for (int i = 0; i < 2; i++) {
+            vec[i][2].setVisibility(n == 3
+                    ? android.view.View.VISIBLE : android.view.View.GONE);
+        }
+    }
+
     private void guard(java.util.function.Supplier<String> f) {
         try {
             results.setText(f.get());
         } catch (CalcException | NumberFormatException e) {
-            results.setText("Error: " + e.getMessage());
+            results.setText(getString(R.string.error_message, e.getMessage()));
         }
     }
 

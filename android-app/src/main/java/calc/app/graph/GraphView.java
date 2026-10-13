@@ -50,6 +50,8 @@ public class GraphView extends View {
     private boolean dragging;
     private boolean boxing;
     private boolean traceValid;
+    private boolean sliderDrag;
+    private boolean refreshQueued;
     private final android.view.ScaleGestureDetector scaleDetector;
 
     public GraphView(Context context) {
@@ -147,6 +149,27 @@ public class GraphView extends View {
         invalidate();
     }
 
+    /** Coalesced re-sample: at most one pass per frame, so drags stay smooth. */
+    public void requestRefresh() {
+        if (refreshQueued) {
+            return;
+        }
+        refreshQueued = true;
+        postOnAnimation(() -> {
+            refreshQueued = false;
+            refresh();
+        });
+    }
+
+    public void beginSliderDrag() {
+        sliderDrag = true;
+    }
+
+    public void endSliderDrag() {
+        sliderDrag = false;
+        requestRefresh();
+    }
+
     @Override
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
@@ -165,6 +188,8 @@ public class GraphView extends View {
             return;
         }
         int h = getHeight();
+        int res = sliderDrag ? 80 : 140;
+        int mask = sliderDrag ? 64 : 120;
         for (GraphSeries s : series) {
             Cache c = new Cache();
             switch (s.kind) {
@@ -176,12 +201,12 @@ public class GraphView extends View {
                     c.segs = Sampler.polar(s.f1, currentAngleUnit(),
                             range[0], range[1], window, w, h);
                 }
-                case IMPLICIT -> c.segs = Sampler.implicit(s.f1, window, 140, 140);
+                case IMPLICIT -> c.segs = Sampler.implicit(s.f1, window, res, res);
                 case INEQUALITY -> {
-                    c.segs = Sampler.implicit(s.f1, window, 140, 140);
-                    c.mask = Sampler.region(s.f1, s.shadePositive, window, 120, 120);
-                    c.maskW = 120;
-                    c.maskH = 120;
+                    c.segs = Sampler.implicit(s.f1, window, res, res);
+                    c.mask = Sampler.region(s.f1, s.shadePositive, window, mask, mask);
+                    c.maskW = mask;
+                    c.maskH = mask;
                 }
                 default -> { }
             }
@@ -411,6 +436,11 @@ public class GraphView extends View {
     }
 
     @Override
+    public boolean performClick() {
+        return super.performClick();
+    }
+
+    @Override
     public boolean onTouchEvent(MotionEvent e) {
         float x = e.getX();
         float y = e.getY();
@@ -460,6 +490,9 @@ public class GraphView extends View {
                 return true;
             }
             case MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (!boxing && !dragging) {
+                    performClick();
+                }
                 if (boxing) {
                     int w = getWidth();
                     int h = getHeight();

@@ -1,6 +1,7 @@
-package calc.app;
+package calc.app.ui;
+import calc.app.R;
+import calc.app.data.AppSettings;
 
-import android.app.Activity;
 import android.graphics.Typeface;
 import android.os.Bundle;
 import android.text.InputType;
@@ -23,7 +24,7 @@ import calc.engine.Rational;
  * MATRIX mode (guide 5.6): MatA/MatB up to 4x4 with +, -, x, determinant,
  * inverse, transpose, power, cofactors and RREF (exact rational arithmetic).
  */
-public class MatrixActivity extends Activity {
+public class MatrixActivity extends BaseActivity {
 
     private AppSettings settings;
     private Spinner size;
@@ -45,7 +46,7 @@ public class MatrixActivity extends Activity {
         root.setPadding(dp(16), dp(16), dp(16), dp(16));
 
         TextView title = new TextView(this);
-        title.setText("MATRIX");
+        title.setText(R.string.title_matrix);
         title.setTextColor(Palette.mauve);
         title.setTextSize(18);
         title.setPadding(0, 0, 0, dp(12));
@@ -226,7 +227,7 @@ public class MatrixActivity extends Activity {
         try {
             results.setText(f.get());
         } catch (CalcException | NumberFormatException e) {
-            results.setText("Error: " + e.getMessage());
+            results.setText(getString(R.string.error_message, e.getMessage()));
         }
     }
 

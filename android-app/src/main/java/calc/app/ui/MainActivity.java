@@ -1,6 +1,8 @@
-package calc.app;
+package calc.app.ui;
+import calc.app.R;
+import calc.app.data.HistoryStore;
+import calc.app.data.AppSettings;
 
-import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.DialogInterface;
 import android.content.Intent;
@@ -52,7 +54,7 @@ import java.util.List;
  * ALPHA latch modifiers like the hardware keys, keys resolve through the same
  * table as the reference emulator, expressions are evaluated by :engine.
  */
-public class MainActivity extends Activity implements View.OnClickListener {
+public class MainActivity extends BaseActivity implements View.OnClickListener {
 
     private Environment env;
     private AppSettings settings;
@@ -606,7 +608,7 @@ public class MainActivity extends Activity implements View.OnClickListener {
         String sd = settings.sdMode() == Formatter.Mode.DECIMAL ? "S⇔D:dec" : "S⇔D:frac";
         String m = env.get("M") != null && env.get("M").toDecimal() != 0.0 ? "  M" : "";
         String h = hyp ? "  HYP" : "";
-        statusLine.setText(unit + "  digits " + settings.digits() + "  " + sd + m + h);
+        statusLine.setText(getString(R.string.status_line, unit, settings.digits(), sd, m, h));
     }
 
     private void refreshModifiers() {
@@ -690,26 +692,26 @@ public class MainActivity extends Activity implements View.OnClickListener {
             units.addView(rb);
         }
         TextView digitLabel = new TextView(this);
-        digitLabel.setText("Display digits: " + settings.digits());
+        digitLabel.setText(getString(R.string.display_digits, settings.digits()));
         digitLabel.setPadding(0, 32, 0, 0);
         SeekBar digits = new SeekBar(this);
         digits.setMax(9);
         digits.setProgress(settings.digits());
         digits.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar s, int p, boolean f) {
-                digitLabel.setText("Display digits: " + p);
+                digitLabel.setText(getString(R.string.display_digits, p));
             }
             @Override public void onStartTrackingTouch(SeekBar s) { }
             @Override public void onStopTrackingTouch(SeekBar s) { }
         });
 
         CheckBox sd = new CheckBox(this);
-        sd.setText("Default S⇔D: decimal (off = fraction)");
+        sd.setText(R.string.sd_default);
         sd.setChecked(settings.sdMode() == Formatter.Mode.DECIMAL);
         sd.setPadding(0, 24, 0, 0);
 
         TextView familyLabel = new TextView(this);
-        familyLabel.setText("Keypad family");
+        familyLabel.setText(R.string.keypad_family);
         familyLabel.setPadding(0, 32, 0, 4);
         List<String> familyNames = new ArrayList<>();
         for (KeypadFamily f : KeypadFamily.values()) {

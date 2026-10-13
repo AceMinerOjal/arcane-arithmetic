@@ -1,6 +1,8 @@
-package calc.app;
+package calc.app.ui;
+import calc.app.R;
+import calc.app.data.HistoryStore;
+import calc.app.data.AppSettings;
 
-import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.DialogInterface;
 import android.graphics.Typeface;
@@ -27,7 +29,7 @@ import calc.engine.Number;
  * the saved specialist-mode data (matrix / vector / stat). Values are written
  * back to the persisted Environment via {@link AppSettings}.
  */
-public class VariablesActivity extends Activity {
+public class VariablesActivity extends BaseActivity {
 
     private static final String[] SLOTS = {"A", "B", "C", "D", "E", "F", "X", "Y", "M"};
 
@@ -45,19 +47,17 @@ public class VariablesActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Palette.base);
-        int id = getResources().getIdentifier("status_bar_height", "dimen", "android");
-        root.setPadding(dp(16),
-                id > 0 ? getResources().getDimensionPixelSize(id) : dp(24), dp(16), dp(16));
+        root.setPadding(dp(16), 0, dp(16), dp(16));
 
         TextView title = new TextView(this);
-        title.setText("VARIABLES");
+        title.setText(R.string.title_variables);
         title.setTextColor(Palette.mauve);
         title.setTextSize(18);
         title.setPadding(0, 0, 0, dp(12));
         root.addView(title);
 
         TextView subtitle = new TextView(this);
-        subtitle.setText("Tap a row to edit; long-press to clear.");
+        subtitle.setText(R.string.vars_subtitle);
         subtitle.setTextColor(Palette.subtext0);
         subtitle.setTextSize(12);
         subtitle.setPadding(0, 0, 0, dp(8));
@@ -71,7 +71,7 @@ public class VariablesActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
         Button clearAll = new Button(this);
-        clearAll.setText("Clear all variables");
+        clearAll.setText(R.string.vars_clear_all);
         clearAll.setAllCaps(false);
         clearAll.setTextColor(Palette.peach);
         clearAll.setBackgroundColor(android.graphics.Color.TRANSPARENT);
@@ -116,7 +116,7 @@ public class VariablesActivity extends Activity {
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
         Button edit = new Button(this);
-        edit.setText("Edit");
+        edit.setText(R.string.vars_edit);
         edit.setContentDescription("Edit " + name);
         edit.setAllCaps(false);
         edit.setMinWidth(0);
@@ -143,7 +143,7 @@ public class VariablesActivity extends Activity {
 
     private void addSavedSummary() {
         TextView head = new TextView(this);
-        head.setText("Saved session data");
+        head.setText(R.string.vars_saved_session);
         head.setTextColor(Palette.subtext1);
         head.setPadding(0, dp(10), 0, dp(4));
         list.addView(head);

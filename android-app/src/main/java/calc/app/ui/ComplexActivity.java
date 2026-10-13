@@ -1,6 +1,5 @@
-package calc.app;
+package calc.app.ui;
 
-import android.app.Activity;
 import android.graphics.Typeface;
 import android.os.Bundle;
 import android.text.InputType;
@@ -9,6 +8,7 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import calc.app.R;
 import calc.app.view.Palette;
 import calc.engine.CalcException;
 import calc.engine.Complex;
@@ -22,7 +22,7 @@ import calc.engine.Number;
  * bind-to-i, then take modulus, argument (in the active angle unit), conjugate
  * and the polar form a+bi / r∠θ.
  */
-public class ComplexActivity extends Activity {
+public class ComplexActivity extends BaseActivity {
 
     private final Environment env = new Environment();
     private EditText input;
@@ -40,7 +40,7 @@ public class ComplexActivity extends Activity {
         root.setPadding(dp(16), dp(16), dp(16), dp(16));
 
         TextView title = new TextView(this);
-        title.setText("COMPLEX");
+        title.setText(R.string.title_complex);
         title.setTextColor(Palette.mauve);
         title.setTextSize(18);
         title.setPadding(0, 0, 0, dp(12));
@@ -93,7 +93,7 @@ public class ComplexActivity extends Activity {
             last = Complex.of(n);
             results.setText(Formatter.format(n, 10, Formatter.Mode.DECIMAL));
         } catch (CalcException e) {
-            results.setText("Error: " + e.getMessage());
+            results.setText(getString(R.string.error_message, e.getMessage()));
         }
     }
 
@@ -132,7 +132,7 @@ public class ComplexActivity extends Activity {
         try {
             results.setText(f.get());
         } catch (CalcException e) {
-            results.setText("Error: " + e.getMessage());
+            results.setText(getString(R.string.error_message, e.getMessage()));
         }
     }
 

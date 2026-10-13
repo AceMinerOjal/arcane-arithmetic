@@ -7,21 +7,15 @@
     <color name="text">#CDD6F4</color>
     <color name="subtext0">#A6ADC8</color>
     <color name="subtext1">#BAC2DE</color>
-    <color name="green">#A6E3A1</color>
-    <color name="teal">#94E2D5</color>
-    <color name="sky">#89DCEB</color>
     <color name="mauve">#CBA6F7</color>
     <color name="peach">#FAB387</color>
-    <color name="blue">#89B4FA</color>
 
-    <!-- Overlays: white / mauve / base at the alphas used by style.css -->
-    <color name="white_010">#1AFFFFFF</color>
-    <color name="white_020">#33FFFFFF</color>
+    <!-- Overlays: mauve / base at the alphas used by style.css -->
     <color name="text_loan">#59CDD6F4</color>
     <color name="mauve_loan">#33CBA6F7</color>
-    <color name="mauve_055">#8CCBA6F7</color>
     <color name="mauve_light">#D5B8F9</color>
-    <color name="sky_loan">#33B4DFEE</color>
-    <color name="base_overlay">#BF16161D</color>
     <color name="key_pressed">#5A6077</color>
+
+    <!-- Launcher icon background (sampled from ic_launcher_1024.png corner). -->
+    <color name="ic_launcher_background">#10D275</color>
 </resources>

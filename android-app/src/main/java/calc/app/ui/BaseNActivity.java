@@ -1,6 +1,6 @@
-package calc.app;
+package calc.app.ui;
+import calc.app.R;
 
-import android.app.Activity;
 import android.graphics.Typeface;
 import android.os.Bundle;
 import android.text.InputType;
@@ -21,7 +21,7 @@ import calc.engine.CalcException;
  * BASE-N mode (guide 5.4): DEC/HEX/BIN/OCT in and out, And/Or/Xor/Xnor/Not/Neg
  * and logical shifts within a 16/32/64-bit word.
  */
-public class BaseNActivity extends Activity {
+public class BaseNActivity extends BaseActivity {
 
     private static final String[] BASES = {"DEC", "HEX", "BIN", "OCT"};
     private static final String[] WORDS = {"16-bit", "32-bit", "64-bit"};
@@ -43,7 +43,7 @@ public class BaseNActivity extends Activity {
         root.setPadding(dp(16), dp(16), dp(16), dp(16));
 
         TextView title = new TextView(this);
-        title.setText("BASE-N");
+        title.setText(R.string.title_base_n);
         title.setTextColor(Palette.mauve);
         title.setTextSize(18);
         title.setPadding(0, 0, 0, dp(12));
@@ -113,7 +113,7 @@ public class BaseNActivity extends Activity {
         try {
             show(op.apply(parseA(), BaseN.parse(fieldB.getText().toString(), selectedBase(), bits())));
         } catch (CalcException | NumberFormatException e) {
-            results.setText("Error: " + e.getMessage());
+            results.setText(getString(R.string.error_message, e.getMessage()));
         }
     }
 
@@ -122,7 +122,7 @@ public class BaseNActivity extends Activity {
             int n = (int) parseB().signedValue();
             show(left ? parseA().logicalShl(n) : parseA().logicalShr(n));
         } catch (CalcException | NumberFormatException e) {
-            results.setText("Error: " + e.getMessage());
+            results.setText(getString(R.string.error_message, e.getMessage()));
         }
     }
 
@@ -134,7 +134,7 @@ public class BaseNActivity extends Activity {
         try {
             results.setText(value.allBases());
         } catch (CalcException e) {
-            results.setText("Error: " + e.getMessage());
+            results.setText(getString(R.string.error_message, e.getMessage()));
         }
     }
 

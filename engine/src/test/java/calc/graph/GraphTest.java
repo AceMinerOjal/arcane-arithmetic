@@ -90,9 +90,23 @@ class GraphTest {
         for (Sampler.Segment s : segs) {
             for (int i = 0; i < s.size(); i++) {
                 double r2 = s.xs()[i] * s.xs()[i] + s.ys()[i] * s.ys()[i];
-                assertTrue(Math.abs(r2 - 9) < 0.6, "point not on circle: r2=" + r2);
+                assertTrue(Math.abs(r2 - 9) < 0.15, "point not on circle: r2=" + r2);
             }
         }
+    }
+
+    @Test
+    void implicitMultiplicationGluing() {
+        Environment env = new Environment();
+        env.set("A", new calc.engine.Decimal(2));
+        Expression glued = Relations.implicit("(x^2+y^2-a^2)^3-ax^2y^3=0", env);
+        Expression explicit = Relations.implicit("(x^2+y^2-a^2)^3-a*x^2*y^3=0", env);
+        double at1 = glued.at("X", 1.0, "Y", 1.0);
+        double at2 = glued.at("X", 0.0, "Y", 2.0);
+        assertFalse(Double.isNaN(at1));
+        assertFalse(Double.isNaN(at2));
+        assertEquals(explicit.at("X", 1.0, "Y", 1.0), at1, EPS);
+        assertEquals(0.0, at2, EPS);
     }
 
     @Test
