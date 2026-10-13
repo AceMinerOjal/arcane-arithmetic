@@ -1,6 +1,7 @@
 package calc.graph;
 
 import calc.engine.Environment;
+import calc.engine.Angles;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -370,6 +371,198 @@ class GraphTest {
     void regionRunsHandlesEmptyMask() {
         assertEquals(0, Sampler.regionRuns(new boolean[0][0]).length);
         assertEquals(0, Sampler.regionRuns(new boolean[][]{{false, false}}).length);
+    }
+
+    @Test
+    void environmentCopyIsDeep() {
+        Environment env = new Environment();
+        env.set("A", new calc.engine.Decimal(2));
+        env.setAngleUnit(Angles.Unit.RAD);
+        env.setDigits(5);
+        Environment copy = env.copy();
+        copy.set("A", new calc.engine.Decimal(9));
+        copy.set("B", new calc.engine.Decimal(1));
+        copy.setAngleUnit(Angles.Unit.GRAD);
+        copy.setDigits(3);
+        assertEquals(2.0, env.get("A").toDecimal(), EPS);
+        assertTrue(env.peek("B") == null);
+        assertEquals(Angles.Unit.RAD, env.angleUnit());
+        assertEquals(5, env.digits());
+        assertEquals(9.0, copy.get("A").toDecimal(), EPS);
+        assertEquals(Angles.Unit.GRAD, copy.angleUnit());
+        assertEquals(3, copy.digits());
+    }
+
+    @Test
+    void expressionForEnvSharesTreeButNotEnvironment() {
+        Environment env = new Environment();
+        env.set("A", new calc.engine.Decimal(2));
+        Expression f = new Expression("x+a", env);
+        Environment worker = env.copy();
+        Expression wf = f.forEnv(worker);
+        assertEquals(3.0, f.at("X", 1), EPS);     // 1 + a = 3 on the shared env
+        assertEquals(5.0, wf.at("X", 3), EPS);    // 3 + a = 5 on the worker env
+        // Each at() wrote only to its own environment.
+        assertEquals(1.0, env.get("X").toDecimal(), EPS);
+        assertEquals(3.0, worker.get("X").toDecimal(), EPS);
+        // And both share the identical parsed tree.
+        assertEquals(f.at("X", 5), wf.at("X", 5), EPS);
+    }
+
+    @Test
+    void tiledFunctionMatchesWhole() {
+        Environment env = new Environment();
+        Expression f = new Expression("x^2", env);
+        GraphWindow w = new GraphWindow(-2, 2, -1, 5);
+        List<double[]> whole = dedupe(flatten(Sampler.function(f, w, 800)));
+        List<double[]> tiled = dedupe(flatten(TileSampler.function(f, w, 800, 3)));
+        assertFlattenedEqual(tiled, whole);
+    }
+
+    @Test
+    void tiledImplicitMatchesWholeExactly() {
+        Environment env = new Environment();
+        Expression g = Relations.implicit("x^2+y^2=9", env);
+        GraphWindow w = new GraphWindow(-5, 5, -5, 5);
+        List<Sampler.Segment> whole = Sampler.implicit(g, w, 64, 64, 3);
+        List<Sampler.Segment> tiled = TileSampler.implicit(g, false, w, 64, 64, 3, 4).segments();
+        assertSegmentsEqual(tiled, whole);
+        // Row-band tiling is an exact partition: the concatenated contour must
+        // be indistinguishable from the single pass cell for cell.
+        assertEquals(whole.size(), tiled.size());
+    }
+
+    @Test
+    void tiledInequalityMatchesWholeExactly() {
+        Environment env = new Environment();
+        Relations.Relation rel = Relations.relation("y<x^2", env);
+        GraphWindow w = new GraphWindow(-3, 3, -1, 4);
+        Sampler.Sample whole =
+                Sampler.implicitAndRegion(rel.g(), rel.shadePositive(), w, 40, 40, 2);
+        Sampler.Sample tiled =
+                TileSampler.implicit(rel.g(), rel.shadePositive(), w, 40, 40, 2, 3);
+        assertSegmentsEqual(tiled.segments(), whole.segments());
+        assertArrayEquals(whole.mask(), tiled.mask());
+    }
+
+    @Test
+    void tiledParametricSingleTileMatchesWhole() {
+        Environment env = new Environment();
+        Expression fx = new Expression("cos(t)", env);
+        Expression fy = new Expression("sin(t)", env);
+        GraphWindow w = new GraphWindow(-2, 2, -2, 2);
+        w.fitAspect(800, 800);
+        List<Sampler.Segment> whole = Sampler.parametric(fx, fy, 0, 2 * Math.PI, w, 800, 800);
+        List<Sampler.Segment> oneTile = TileSampler.parametric(fx, fy, 0, 2 * Math.PI, w, 800, 800, 1);
+        assertFlattenedEqual(flatten(oneTile), flatten(whole));
+    }
+
+    @Test
+    void tiledParametricBandsCoverWholeCurve() {
+        Environment env = new Environment();
+        Expression fx = new Expression("cos(t)", env);
+        Expression fy = new Expression("sin(t)", env);
+        GraphWindow w = new GraphWindow(-2, 2, -2, 2);
+        w.fitAspect(800, 800);
+        List<Sampler.Segment> whole = Sampler.parametric(fx, fy, 0, 2 * Math.PI, w, 800, 800);
+        List<Sampler.Segment> tiled = TileSampler.parametric(fx, fy, 0, 2 * Math.PI, w, 800, 800, 3);
+        assertFalse(tiled.isEmpty());
+        double[] wb = bbox(whole);
+        double[] tb = bbox(tiled);
+        assertArrayEquals(wb, tb, 1e-6);
+        int wholePts = flatCount(whole);
+        int tiledPts = flatCount(tiled);
+        assertTrue(Math.abs(tiledPts - wholePts) <= Math.max(40, wholePts / 4),
+                "band count drifted from whole: " + tiledPts + " vs " + wholePts);
+        // Every sampled point lies on the unit circle.
+        for (Sampler.Segment s : tiled) {
+            for (int i = 0; i < s.size(); i++) {
+                assertEquals(1.0, Math.hypot(s.xs()[i], s.ys()[i]), 1e-7);
+            }
+        }
+    }
+
+    @Test
+    void tiledBoundsAreCovers() {
+        int[] cols = TileSampler.columnBounds(100, 4);
+        assertArrayEquals(new int[]{0, 25, 50, 75, 100}, cols);
+        int[] rows = TileSampler.rowBounds(97, 3);
+        assertEquals(0, rows[0]);
+        assertEquals(97, rows[rows.length - 1]);
+        assertTrue(rows.length == 4 && rows[1] > 0 && rows[2] > rows[1] && rows[2] < 97);
+        double[] rng = TileSampler.rangeBounds(0, 2 * Math.PI, 3);
+        assertEquals(0, rng[0], EPS);
+        assertEquals(2 * Math.PI, rng[3], EPS);
+        assertTrue(rng[1] > 0 && rng[1] < rng[2] && rng[2] < 2 * Math.PI);
+    }
+
+    @Test
+    void tileWorkerCountLeavesAuiCore() {
+        int workers = TileSampler.workerCount();
+        int cores = Runtime.getRuntime().availableProcessors();
+        assertTrue(workers >= 1);
+        assertTrue(workers == Math.max(1, cores - 1));
+    }
+
+    // --- tiling helpers -----------------------------------------------------
+
+    private static List<double[]> flatten(List<Sampler.Segment> segs) {
+        List<double[]> pts = new ArrayList<>();
+        for (Sampler.Segment s : segs) {
+            for (int i = 0; i < s.size(); i++) {
+                pts.add(new double[]{s.xs()[i], s.ys()[i]});
+            }
+        }
+        return pts;
+    }
+
+    /** Removes consecutive duplicate points (seam samples emitted by both tiles). */
+    private static List<double[]> dedupe(List<double[]> pts) {
+        List<double[]> out = new ArrayList<>();
+        for (double[] p : pts) {
+            if (out.isEmpty() || out.get(out.size() - 1)[0] != p[0]
+                    || out.get(out.size() - 1)[1] != p[1]) {
+                out.add(p);
+            }
+        }
+        return out;
+    }
+
+    private static void assertFlattenedEqual(List<double[]> a, List<double[]> b) {
+        assertEquals(a.size(), b.size());
+        for (int i = 0; i < a.size(); i++) {
+            assertArrayEquals(a.get(i), b.get(i), 1e-9);
+        }
+    }
+
+    private static void assertSegmentsEqual(List<Sampler.Segment> a, List<Sampler.Segment> b) {
+        assertEquals(a.size(), b.size());
+        for (int i = 0; i < a.size(); i++) {
+            assertArrayEquals(a.get(i).xs(), b.get(i).xs(), 1e-12);
+            assertArrayEquals(a.get(i).ys(), b.get(i).ys(), 1e-12);
+        }
+    }
+
+    private static int flatCount(List<Sampler.Segment> segs) {
+        int n = 0;
+        for (Sampler.Segment s : segs) {
+            n += s.size();
+        }
+        return n;
+    }
+
+    private static double[] bbox(List<Sampler.Segment> segs) {
+        double[] b = {Double.MAX_VALUE, -Double.MAX_VALUE,
+                Double.MAX_VALUE, -Double.MAX_VALUE};
+        for (Sampler.Segment s : segs) {
+            for (int i = 0; i < s.size(); i++) {
+                b[0] = Math.min(b[0], s.xs()[i]);
+                b[1] = Math.max(b[1], s.xs()[i]);
+                b[2] = Math.min(b[2], s.ys()[i]);
+                b[3] = Math.max(b[3], s.ys()[i]);
+            }
+        }
+        return b;
     }
 
     private static final class RecordingSink implements PlotPath.Sink {

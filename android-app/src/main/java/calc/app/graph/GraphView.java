@@ -5,59 +5,124 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.AttributeSet;
 import android.view.MotionEvent;
 import android.view.View;
 
 import calc.app.view.Palette;
 import calc.engine.Angles;
+import calc.engine.Environment;
+import calc.graph.Expression;
 import calc.graph.GraphWindow;
 import calc.graph.PlotPath;
 import calc.graph.Sampler;
+import calc.graph.TileSampler;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Canvas renderer for the graph tab (guide section 7). Sampling/analysis live in
  * {@code calc.graph}; this view only scales world coordinates to pixels and
  * handles pan / zoom / box-zoom / trace gestures.
+ *
+ * <p>Sampling runs on a fixed worker pool: implicit curves and inequalities are
+ * split into row-band tiles (exact partition of the single-pass grid), the
+ * other curve kinds run whole on one worker each, and a generation counter
+ * discards stale results so pan/zoom stays ahead of the evaluation. The last
+ * valid frame stays on screen while a refresh runs.</p>
  */
 public class GraphView extends View {
 
-    private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint grid = new Paint();
-    private final Paint subGrid = new Paint();
-    private final Paint axis = new Paint();
-    private final Paint label = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint trace = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint fill = new Paint();
-    private final Paint box = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint dot = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint traceBg = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Path path = new Path();
+    /**
+     * Bundles the mutable drawing resources (paints + the single reused path) so
+     * the live view and a background export each get their own set: Android
+     * {@link Paint}/{@link Path} are not thread-safe, so the export thread must
+     * never touch the ones {@code onDraw} is using.
+     */
+    private final class Kit {
+        final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Paint grid = new Paint();
+        final Paint subGrid = new Paint();
+        final Paint axis = new Paint();
+        final Paint label = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Paint trace = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Paint fill = new Paint();
+        final Paint box = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Paint dot = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Paint traceBg = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Path path = new Path();
+        /**
+         * Writes the clipped screen-space polyline into {@link #path}, so a
+         * series costs one {@code drawPath} instead of one per sampled segment.
+         * Algorithmics live in {@link PlotPath}.
+         */
+        final PlotPath.Sink sink = new PlotPath.Sink() {
+            @Override
+            public void moveTo(double x, double y) {
+                path.moveTo((float) x, (float) y);
+            }
+
+            @Override
+            public void lineTo(double x, double y) {
+                path.lineTo((float) x, (float) y);
+            }
+        };
+
+        void configure() {
+            grid.setColor(Palette.surface0);
+            grid.setStrokeWidth(dp * 0.7f);
+            subGrid.setColor(Palette.surface0);
+            subGrid.setAlpha(90);
+            subGrid.setStrokeWidth(dp * 0.7f);
+            axis.setColor(Palette.subtext0);
+            axis.setStrokeWidth(dp * 1.2f);
+            label.setColor(Palette.subtext0);
+            label.setTextSize(11 * getResources().getDisplayMetrics().scaledDensity);
+            trace.setColor(Palette.text);
+            trace.setStrokeWidth(dp * 1.4f);
+            line.setStrokeWidth(dp * 2.2f);
+            line.setStrokeCap(Paint.Cap.ROUND);
+            line.setStrokeJoin(Paint.Join.ROUND);
+            fill.setStyle(Paint.Style.FILL);
+            fill.setAntiAlias(false);
+            box.setColor(Palette.sky);
+            box.setStyle(Paint.Style.STROKE);
+            box.setStrokeWidth(dp);
+            dot.setColor(Palette.green);
+            traceBg.setColor(Palette.mantle);
+            traceBg.setAlpha(220);
+        }
+    }
+
+    private final Kit kit = new Kit();
     private final float dp;
 
-    /**
-     * Writes the clipped screen-space polyline into the single reused
-     * {@link #path}, so a series costs one {@code drawPath} instead of one per
-     * sampled segment. Algorithmics live in {@link PlotPath}.
-     */
-    private final PlotPath.Sink sink = new PlotPath.Sink() {
-        @Override
-        public void moveTo(double x, double y) {
-            path.moveTo((float) x, (float) y);
-        }
-
-        @Override
-        public void lineTo(double x, double y) {
-            path.lineTo((float) x, (float) y);
-        }
-    };
-
     private final GraphWindow window = new GraphWindow();
-    private List<GraphSeries> series = new ArrayList<>();
-    private final List<Cache> cache = new ArrayList<>();
+    /** The series most recently requested; new samples are scheduled against it. */
+    private volatile List<GraphSeries> series = new ArrayList<>();
+
+    /**
+     * The series/cache pair currently on screen, swapped atomically when a
+     * sample generation lands so {@code onDraw} never pairs a curve with
+     * another series' geometry.
+     */
+    private volatile DrawState drawState =
+            new DrawState(new ArrayList<>(), new ArrayList<>());
+
+    /** Environment the workers copy per tile so X/Y/θ writes never leak here. */
+    private volatile Environment sharedEnv;
+    private ExecutorService samplePool;
+    private final int sampleWorkers = TileSampler.workerCount();
+    private final Handler uiHandler = new Handler(Looper.getMainLooper());
+    /** Monotonic id of the newest requested sample; results compare against it. */
+    private volatile long sampleGen;
 
     private boolean gridOn = true;
     private boolean windowLocked;
@@ -85,28 +150,7 @@ public class GraphView extends View {
     public GraphView(Context context, AttributeSet attrs) {
         super(context, attrs);
         dp = getResources().getDisplayMetrics().density;
-        grid.setColor(Palette.surface0);
-        grid.setStrokeWidth(dp * 0.7f);
-        subGrid.setColor(Palette.surface0);
-        subGrid.setAlpha(90);
-        subGrid.setStrokeWidth(dp * 0.7f);
-        axis.setColor(Palette.subtext0);
-        axis.setStrokeWidth(dp * 1.2f);
-        label.setColor(Palette.subtext0);
-        label.setTextSize(11 * getResources().getDisplayMetrics().scaledDensity);
-        trace.setColor(Palette.text);
-        trace.setStrokeWidth(dp * 1.4f);
-        line.setStrokeWidth(dp * 2.2f);
-        line.setStrokeCap(Paint.Cap.ROUND);
-        line.setStrokeJoin(Paint.Join.ROUND);
-        fill.setStyle(Paint.Style.FILL);
-        fill.setAntiAlias(false);
-        box.setColor(Palette.sky);
-        box.setStyle(Paint.Style.STROKE);
-        box.setStrokeWidth(dp);
-        dot.setColor(Palette.green);
-        traceBg.setColor(Palette.mantle);
-        traceBg.setAlpha(220);
+        kit.configure();
         scaleDetector = new android.view.ScaleGestureDetector(context,
                 new android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
                     @Override
@@ -127,6 +171,41 @@ public class GraphView extends View {
 
     public GraphWindow window() {
         return window;
+    }
+
+    /**
+     * The environment graph expressions are bound to (sliders, angle unit,
+     * Ans). Workers evaluate per-tile copies so sampling threads never mutate
+     * the activity's shared environment.
+     */
+    public void setSharedEnvironment(Environment env) {
+        this.sharedEnv = env;
+    }
+
+    private ExecutorService pool() {
+        ExecutorService p = samplePool;
+        if (p == null || p.isShutdown()) {
+            p = Executors.newFixedThreadPool(sampleWorkers);
+            samplePool = p;
+        }
+        return p;
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        if (samplePool == null || samplePool.isShutdown()) {
+            samplePool = Executors.newFixedThreadPool(sampleWorkers);
+        }
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        super.onDetachedFromWindow();
+        if (samplePool != null) {
+            samplePool.shutdown();
+            samplePool = null;
+        }
     }
 
     /** Restores a saved viewport (M8 persistence). */
@@ -165,14 +244,11 @@ public class GraphView extends View {
 
     public void setTraceOn(boolean on) {
         traceOn = on;
-        if (!on) {
-            traceValid = false;
-        } else {
-            for (Cache c : cache) {
-                if (c.px == null && c.segs != null) {
-                    buildTrace(c, getWidth(), getHeight());
-                }
-            }
+        traceValid = false;
+        if (on) {
+            // Trace arrays are built on the sampler workers from the same
+            // window snapshot the geometry used, then published together.
+            sample();
         }
         invalidate();
     }
@@ -234,8 +310,7 @@ public class GraphView extends View {
     }
 
     private void sample() {
-        sampleInternal(getWidth(), getHeight(),
-                sliderDrag ? IMPLICIT_BASE_DRAG : IMPLICIT_BASE);
+        scheduleSample(sliderDrag ? IMPLICIT_BASE_DRAG : IMPLICIT_BASE);
     }
 
     // Implicit curves start from a coarse grid; only the cells the contour
@@ -255,45 +330,205 @@ public class GraphView extends View {
         return Math.max(1, Math.min(4, d));
     }
 
-    private void sampleInternal(int w, int h, int base) {
-        cache.clear();
-        if (w <= 0) {
+    /**
+     * Schedules one sample generation on the worker pool. The window (and, when
+     * trace is on, the trace arrays) are snapshotted here so geometry always
+     * matches the viewport it was asked for; a later pan bumps {@link
+     * #sampleGen} and any earlier result is discarded un-published.
+     */
+    private void scheduleSample(int base) {
+        final int w = getWidth();
+        final int h = getHeight();
+        if (w <= 0 || h <= 0) {
             return;
         }
-        int depth = implicitDepth(w, base);
-        for (GraphSeries s : series) {
-            Cache c = new Cache();
-            switch (s.kind) {
-                case FUNCTION -> c.segs = Sampler.function(s.f1, window, w);
-                case PARAMETRIC -> c.segs = Sampler.parametric(s.f1, s.f2,
-                        0, 2 * Math.PI, window, w, h);
-                case POLAR -> {
-                    double[] range = angleRange();
-                    c.segs = Sampler.polar(s.f1, currentAngleUnit(),
-                            range[0], range[1], window, w, h);
-                }
-                case IMPLICIT -> c.segs = Sampler.implicit(s.f1, window, base, base, depth);
-                case INEQUALITY -> {
-                    Sampler.Sample sample =
-                            Sampler.implicitAndRegion(s.f1, s.shadePositive, window, base, base, depth);
-                    c.segs = sample.segments();
-                    c.runs = Sampler.regionRuns(sample.mask());
-                    c.maskW = base;
-                    c.maskH = base;
-                }
-                default -> { }
+        final List<GraphSeries> snap = series;
+        final long gen = ++sampleGen;
+        final GraphWindow win = new GraphWindow(window.xMin, window.xMax, window.yMin, window.yMax);
+        final boolean needTrace = traceOn;
+        final Angles.Unit unit = angleUnit;
+        // Snapshot the environment on the UI thread: it is owned here and
+        // mutated by recompile/applySliders, so workers must copy a stable map.
+        final Environment envSnapshot = sharedEnv == null ? null : sharedEnv.copy();
+        final int depth = implicitDepth(w, base);
+
+        // Heavy series (implicit / inequality) split their rows across the pool;
+        // the cheap per-column / per-parameter kinds run whole on one worker.
+        int heavy = 0;
+        for (GraphSeries s : snap) {
+            if (s.kind == GraphSeries.Kind.IMPLICIT || s.kind == GraphSeries.Kind.INEQUALITY) {
+                heavy++;
             }
-            // The traced point arrays are only needed while trace is on; building
-            // them for every implicit contour would allocate needlessly.
-            if (c.segs != null && traceOn) {
-                buildTrace(c, w, h);
+        }
+        int rowTiles = heavy == 0 ? 1 : Math.max(1, sampleWorkers / heavy);
+
+        List<Tile> tiles = new ArrayList<>();
+        for (int si = 0; si < snap.size(); si++) {
+            GraphSeries s = snap.get(si);
+            int n = (s.kind == GraphSeries.Kind.IMPLICIT
+                    || s.kind == GraphSeries.Kind.INEQUALITY) ? rowTiles : 1;
+            for (int t = 0; t < n; t++) {
+                tiles.add(new Tile(s, si, t, n));
             }
-            cache.add(c);
+        }
+
+        if (tiles.isEmpty()) {
+            final List<Cache> empty = assemble(List.of(), snap, win, w, h, needTrace, base);
+            uiHandler.post(() -> {
+                if (gen == sampleGen) {
+                    setPublished(snap, empty, needTrace);
+                }
+            });
+            return;
+        }
+
+        final int taskCount = tiles.size();
+        final SamplePiece[] pieces = new SamplePiece[taskCount];
+        final AtomicInteger done = new AtomicInteger();
+        final ExecutorService pool = pool();
+        for (int k = 0; k < taskCount; k++) {
+            final Tile tile = tiles.get(k);
+            final int idx = k;
+            pool.execute(() -> {
+                // A newer generation (pinch/pan) may have superseded this one
+                // before the pool got to it; skip the work so the latest sample
+                // is not stuck behind stale tiles. Its result would be discarded.
+                if (gen != sampleGen) {
+                    return;
+                }
+                pieces[idx] = sampleTile(tile, win, w, h, base, depth, unit, envSnapshot);
+                if (done.incrementAndGet() == taskCount) {
+                    List<Cache> result =
+                            assemble(Arrays.asList(pieces), snap, win, w, h, needTrace, base);
+                    uiHandler.post(() -> {
+                        if (gen == sampleGen) {
+                            setPublished(snap, result, needTrace);
+                        }
+                    });
+                }
+            });
         }
     }
 
-    private Angles.Unit currentAngleUnit() {
-        return angleUnit;
+    private void setPublished(List<GraphSeries> snap, List<Cache> caches, boolean trace) {
+        drawState = new DrawState(snap, caches);
+        traceValid = trace;
+        invalidate();
+    }
+
+    /** One band/parameter/column piece of a series' sampling work. */
+    private static final class Tile {
+        final GraphSeries series;
+        final int seriesIndex;
+        final int tile;
+        final int tiles;
+
+        Tile(GraphSeries series, int seriesIndex, int tile, int tiles) {
+            this.series = series;
+            this.seriesIndex = seriesIndex;
+            this.tile = tile;
+            this.tiles = tiles;
+        }
+    }
+
+    /** One tile's output: segments plus, for inequalities, its mask rows. */
+    private static final class SamplePiece {
+        final int seriesIndex;
+        final List<Sampler.Segment> segs;
+        final boolean[][] maskRows;
+
+        SamplePiece(int seriesIndex, List<Sampler.Segment> segs, boolean[][] maskRows) {
+            this.seriesIndex = seriesIndex;
+            this.segs = segs;
+            this.maskRows = maskRows;
+        }
+    }
+
+    /**
+     * Samples one tile with a per-worker {@link Environment} copy so the shared
+     * environment is never written off the UI thread: each worker shares the
+     * series' immutable AST but owns its X/Y/θ bindings.
+     */
+    private SamplePiece sampleTile(Tile tile, GraphWindow win, int w, int h,
+                                   int base, int depth, Angles.Unit unit, Environment envSnapshot) {
+        GraphSeries s = tile.series;
+        Environment env = envSnapshot == null ? new Environment() : envSnapshot.copy();
+        List<Sampler.Segment> segs;
+        boolean[][] maskRows = null;
+        switch (s.kind) {
+            case FUNCTION -> segs = Sampler.function(s.f1.forEnv(env), win, w);
+            case PARAMETRIC -> {
+                double[] r = TileSampler.rangeBounds(0, 2 * Math.PI, tile.tiles);
+                int band = TileSampler.bandMinSamples(w, tile.tiles);
+                Expression fx = s.f1.forEnv(env);
+                Expression fy = s.f2 == null ? null : s.f2.forEnv(env);
+                segs = Sampler.parametricBand(fx, fy, r[tile.tile], r[tile.tile + 1], win, w, h, band);
+            }
+            case POLAR -> {
+                double[] full = angleRange(unit);
+                double[] r = TileSampler.rangeBounds(full[0], full[1], tile.tiles);
+                int band = TileSampler.bandMinSamples(w, tile.tiles);
+                segs = Sampler.polarBand(s.f1.forEnv(env), unit,
+                        r[tile.tile], r[tile.tile + 1], win, w, h, band);
+            }
+            case IMPLICIT -> {
+                int[] rows = TileSampler.rowBounds(base, tile.tiles);
+                segs = Sampler.implicitBand(s.f1.forEnv(env), win, base, base, depth,
+                        rows[tile.tile], rows[tile.tile + 1]);
+            }
+            case INEQUALITY -> {
+                int[] rows = TileSampler.rowBounds(base, tile.tiles);
+                Sampler.Sample sample = Sampler.implicitAndRegionBand(s.f1.forEnv(env),
+                        s.shadePositive, win, base, base, depth,
+                        rows[tile.tile], rows[tile.tile + 1]);
+                segs = sample.segments();
+                maskRows = sample.mask();
+            }
+            default -> segs = null;
+        }
+        return new SamplePiece(tile.seriesIndex, segs, maskRows);
+    }
+
+    /**
+     * Reorders per-tile pieces into per-series caches: segments concatenate in
+     * tile order, inequality mask rows concatenate row-wise before run-encoding,
+     * and trace arrays are built from the same window snapshot the geometry
+     * used. Runs on the worker that finished last; the UI thread only posts.
+     */
+    private List<Cache> assemble(List<SamplePiece> pieces, List<GraphSeries> snap,
+                                 GraphWindow win, int w, int h, boolean needTrace, int base) {
+        List<Cache> out = new ArrayList<>(snap.size());
+        for (int si = 0; si < snap.size(); si++) {
+            Cache c = new Cache();
+            List<boolean[][]> bands = null;
+            for (SamplePiece p : pieces) {
+                if (p == null || p.seriesIndex != si) {
+                    continue;
+                }
+                if (p.segs != null) {
+                    if (c.segs == null) {
+                        c.segs = new ArrayList<>();
+                    }
+                    c.segs.addAll(p.segs);
+                }
+                if (p.maskRows != null) {
+                    if (bands == null) {
+                        bands = new ArrayList<>();
+                    }
+                    bands.add(p.maskRows);
+                }
+            }
+            if (bands != null) {
+                c.maskW = base;
+                c.maskH = base;
+                c.runs = Sampler.regionRuns(TileSampler.mergeMask(bands, base));
+            }
+            if (needTrace && c.segs != null && !c.segs.isEmpty()) {
+                buildTrace(c, win, w, h);
+            }
+            out.add(c);
+        }
+        return out;
     }
 
     private Angles.Unit angleUnit = Angles.Unit.RAD;
@@ -304,13 +539,13 @@ public class GraphView extends View {
         invalidate();
     }
 
-    private double[] angleRange() {
-        return angleUnit == Angles.Unit.DEG ? new double[]{0, 360}
-                : angleUnit == Angles.Unit.GRAD ? new double[]{0, 400}
+    private static double[] angleRange(Angles.Unit u) {
+        return u == Angles.Unit.DEG ? new double[]{0, 360}
+                : u == Angles.Unit.GRAD ? new double[]{0, 400}
                 : new double[]{0, 2 * Math.PI};
     }
 
-    private void buildTrace(Cache c, int w, int h) {
+    private void buildTrace(Cache c, GraphWindow win, int w, int h) {
         int n = 0;
         for (Sampler.Segment s : c.segs) {
             n += s.size();
@@ -328,8 +563,8 @@ public class GraphView extends View {
             for (int i = 0; i < s.size(); i++) {
                 c.wx[k] = (float) s.xs()[i];
                 c.wy[k] = (float) s.ys()[i];
-                float px = (float) window.xToPx(s.xs()[i], w);
-                float py = (float) window.yToPx(s.ys()[i], h);
+                float px = (float) win.xToPx(s.xs()[i], w);
+                float py = (float) win.yToPx(s.ys()[i], h);
                 c.px[k] = px;
                 c.py[k] = py;
                 if (px < minX) {
@@ -356,98 +591,107 @@ public class GraphView extends View {
     @Override
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-        render(canvas, getWidth(), getHeight());
+        render(canvas, getWidth(), getHeight(), window, drawState, true, kit);
     }
 
-    private void render(Canvas canvas, int w, int h) {
+    /**
+     * The live view uses the current {@link #window} (so panning re-projects the
+     * sampled geometry with the latest transform) and the published {@link
+     * DrawState}. Export renders the same way against its own fitted window and
+     * its own sampled caches, which is how the two stay identical.
+     */
+    private void render(Canvas canvas, int w, int h, GraphWindow win, DrawState state,
+                        boolean live, Kit k) {
         canvas.drawColor(Palette.base);
         if (gridOn) {
-            drawGrid(canvas, w, h);
+            drawGrid(canvas, w, h, win, k);
         }
-        for (int i = 0; i < series.size() && i < cache.size(); i++) {
-            drawSeries(canvas, w, h, series.get(i), cache.get(i));
+        for (int i = 0; i < state.series.size() && i < state.cache.size(); i++) {
+            drawSeries(canvas, w, h, win, state.series.get(i), state.cache.get(i), k);
         }
-        drawTrace(canvas, w, h);
-        if (boxing) {
-            canvas.drawRect(Math.min(boxX0, boxX1), Math.min(boxY0, boxY1),
-                    Math.max(boxX0, boxX1), Math.max(boxY0, boxY1), box);
+        if (live) {
+            drawTrace(canvas, w, h, k);
+            if (boxing) {
+                canvas.drawRect(Math.min(boxX0, boxX1), Math.min(boxY0, boxY1),
+                        Math.max(boxX0, boxX1), Math.max(boxY0, boxY1), k.box);
+            }
         }
     }
 
     private static final int SUBGRID_DIV = 5;
 
-    private void drawGrid(Canvas canvas, int w, int h) {
-        double step = niceStep(window.xRange(), 10);
-        double ystep = niceStep(window.yRange(), 8);
-        float ax = (float) window.xToPx(0, w);
-        float ay = (float) window.yToPx(0, h);
+    private void drawGrid(Canvas canvas, int w, int h, GraphWindow win, Kit k) {
+        double step = niceStep(win.xRange(), 10);
+        double ystep = niceStep(win.yRange(), 8);
+        float ax = (float) win.xToPx(0, w);
+        float ay = (float) win.yToPx(0, h);
         boolean haveY = ax >= 0 && ax <= w;
         boolean haveX = ay >= 0 && ay <= h;
 
         // Faint sub-grid at 1/5 of the main spacing (GeoGebra's subGrid), drawn
         // first so the main grid and axes paint over it.
         double sxs = step / SUBGRID_DIV;
-        for (double x = Math.ceil(window.xMin / sxs) * sxs; x <= window.xMax; x += sxs) {
-            float px = snap((float) window.xToPx(x, w), subGrid.getStrokeWidth());
-            canvas.drawLine(px, 0, px, h, subGrid);
+        for (double x = Math.ceil(win.xMin / sxs) * sxs; x <= win.xMax; x += sxs) {
+            float px = snap((float) win.xToPx(x, w), k.subGrid.getStrokeWidth());
+            canvas.drawLine(px, 0, px, h, k.subGrid);
         }
         double sys = ystep / SUBGRID_DIV;
-        for (double y = Math.ceil(window.yMin / sys) * sys; y <= window.yMax; y += sys) {
-            float py = snap((float) window.yToPx(y, h), subGrid.getStrokeWidth());
-            canvas.drawLine(0, py, w, py, subGrid);
+        for (double y = Math.ceil(win.yMin / sys) * sys; y <= win.yMax; y += sys) {
+            float py = snap((float) win.yToPx(y, h), k.subGrid.getStrokeWidth());
+            canvas.drawLine(0, py, w, py, k.subGrid);
         }
 
         // Main grid. A grid line that sits on an axis is skipped (the axis paints
         // over that spot anyway), and every coordinate is snapped so a thin line
         // lands on a whole device pixel instead of straddling two.
-        float gw = grid.getStrokeWidth();
-        for (double x = Math.ceil(window.xMin / step) * step; x <= window.xMax; x += step) {
-            float px = (float) window.xToPx(x, w);
+        float gw = k.grid.getStrokeWidth();
+        for (double x = Math.ceil(win.xMin / step) * step; x <= win.xMax; x += step) {
+            float px = (float) win.xToPx(x, w);
             if (haveY && Math.abs(px - ax) < 2) {
                 continue;
             }
             float sp = snap(px, gw);
-            canvas.drawLine(sp, 0, sp, h, grid);
+            canvas.drawLine(sp, 0, sp, h, k.grid);
         }
-        for (double y = Math.ceil(window.yMin / ystep) * ystep; y <= window.yMax; y += ystep) {
-            float py = (float) window.yToPx(y, h);
+        for (double y = Math.ceil(win.yMin / ystep) * ystep; y <= win.yMax; y += ystep) {
+            float py = (float) win.yToPx(y, h);
             if (haveX && Math.abs(py - ay) < 2) {
                 continue;
             }
             float sp = snap(py, gw);
-            canvas.drawLine(0, sp, w, sp, grid);
+            canvas.drawLine(0, sp, w, sp, k.grid);
         }
 
         if (haveX) {
-            float sp = snap(ay, axis.getStrokeWidth());
-            canvas.drawLine(0, sp, w, sp, axis);
+            float sp = snap(ay, k.axis.getStrokeWidth());
+            canvas.drawLine(0, sp, w, sp, k.axis);
         }
         if (haveY) {
-            float sp = snap(ax, axis.getStrokeWidth());
-            canvas.drawLine(sp, 0, sp, h, axis);
+            float sp = snap(ax, k.axis.getStrokeWidth());
+            canvas.drawLine(sp, 0, sp, h, k.axis);
         }
 
-        Paint.FontMetrics fm = label.getFontMetrics();
-        double x = Math.ceil(window.xMin / step) * step;
-        for (; x <= window.xMax; x += step) {
+        Paint.FontMetrics fm = k.label.getFontMetrics();
+        double x = Math.ceil(win.xMin / step) * step;
+        for (; x <= win.xMax; x += step) {
             if (Math.abs(x) < step / 2) {
                 continue;
             }
-            float px = (float) window.xToPx(x, w);
+            float px = (float) win.xToPx(x, w);
             float ly = Math.min(Math.max(ay, 4f), h - fm.descent - 2);
-            canvas.drawText(fmtNum(x, step), px + 2, ly - 3, label);
+            canvas.drawText(fmtNum(x, step), px + 2, ly - 3, k.label);
         }
-        double y = Math.ceil(window.yMin / ystep) * ystep;
-        for (; y <= window.yMax; y += ystep) {
+        double y = Math.ceil(win.yMin / ystep) * ystep;
+        for (; y <= win.yMax; y += ystep) {
             if (Math.abs(y) < ystep / 2) {
                 continue;
             }
-            float py = (float) window.yToPx(y, h);
+            float py = (float) win.yToPx(y, h);
             float lx = Math.min(Math.max(ax, 4f), w - 48);
-            canvas.drawText(fmtNum(y, ystep), lx + 3, py - 3, label);
+            canvas.drawText(fmtNum(y, ystep), lx + 3, py - 3, k.label);
         }
         canvas.drawText("0", Math.min(Math.max(ax, 4f), w - 14),
-                Math.min(Math.max(ay, 14f), h - 3), label);
+                Math.min(Math.max(ay, 14f), h - 3), k.label);
     }
 
     /** Aligns a stroke's edges to whole device pixels so thin lines stay crisp. */
@@ -456,49 +700,50 @@ public class GraphView extends View {
         return Math.round(px - half) + half;
     }
 
-    private void drawSeries(Canvas canvas, int w, int h, GraphSeries s, Cache c) {
+    private void drawSeries(Canvas canvas, int w, int h, GraphWindow win,
+                            GraphSeries s, Cache c, Kit k) {
         if (c == null) {
             return;
         }
         if (c.runs != null && c.runs.length >= 3) {
-            fill.setColor(s.color);
-            fill.setAlpha(70);
+            k.fill.setColor(s.color);
+            k.fill.setAlpha(70);
             int mw = c.maskW;
             int mh = c.maskH;
-            double xMin = window.xMin;
-            double yMin = window.yMin;
-            double xr = window.xRange();
-            double yr = window.yRange();
+            double xMin = win.xMin;
+            double yMin = win.yMin;
+            double xr = win.xRange();
+            double yr = win.yRange();
             // Each run is one wide filled rectangle; edges are rounded to whole
             // pixels so neighbouring rows meet without seams or double alpha.
-            for (int k = 0; k + 2 < c.runs.length; k += 3) {
-                int j = c.runs[k];
-                int i0 = c.runs[k + 1];
-                int i1 = c.runs[k + 2];
-                float px0 = Math.round(window.xToPx(xMin + xr * i0 / mw, w));
-                float px1 = Math.round(window.xToPx(xMin + xr * (i1 + 1) / mw, w));
-                float py0 = Math.round(window.yToPx(yMin + yr * (j + 1) / mh, h));
-                float py1 = Math.round(window.yToPx(yMin + yr * j / mh, h));
-                canvas.drawRect(px0, py0, px1, py1, fill);
+            for (int i = 0; i + 2 < c.runs.length; i += 3) {
+                int j = c.runs[i];
+                int i0 = c.runs[i + 1];
+                int i1 = c.runs[i + 2];
+                float px0 = Math.round(win.xToPx(xMin + xr * i0 / mw, w));
+                float px1 = Math.round(win.xToPx(xMin + xr * (i1 + 1) / mw, w));
+                float py0 = Math.round(win.yToPx(yMin + yr * (j + 1) / mh, h));
+                float py1 = Math.round(win.yToPx(yMin + yr * j / mh, h));
+                canvas.drawRect(px0, py0, px1, py1, k.fill);
             }
         }
         if (c.segs == null) {
             return;
         }
-        line.setColor(s.color);
+        k.line.setColor(s.color);
         // One reused path, one draw call: clipping and decimation happen in
         // PlotPath while the world-to-pixel transform stays current for panning.
-        path.reset();
-        PlotPath.build(c.segs, window, w, h, sink);
-        canvas.drawPath(path, line);
+        k.path.reset();
+        PlotPath.build(c.segs, win, w, h, k.sink);
+        canvas.drawPath(k.path, k.line);
     }
 
-    private void drawTrace(Canvas canvas, int w, int h) {
+    private void drawTrace(Canvas canvas, int w, int h, Kit k) {
         if (!traceOn || !traceValid) {
             return;
         }
-        canvas.drawLine(touchX, 0, touchX, h, trace);
-        canvas.drawLine(0, touchY, w, touchY, trace);
+        canvas.drawLine(touchX, 0, touchX, h, k.trace);
+        canvas.drawLine(0, touchY, w, touchY, k.trace);
         float snapX = touchX;
         float snapY = touchY;
         float limit = (float) (dp * dp * 144);
@@ -506,7 +751,7 @@ public class GraphView extends View {
         double best = Double.MAX_VALUE;
         int bestI = -1;
         Cache bestCache = null;
-        for (Cache c : cache) {
+        for (Cache c : drawState.cache) {
             if (c.px == null) {
                 continue;
             }
@@ -532,12 +777,12 @@ public class GraphView extends View {
             traceXWorld = bestCache.wx[bestI];
             traceYWorld = bestCache.wy[bestI];
         }
-        canvas.drawCircle(touchX, touchY, dp * 3.5f, dot);
+        canvas.drawCircle(touchX, touchY, dp * 3.5f, k.dot);
         String text = "x=" + trim(traceXWorld) + "  y=" + trim(traceYWorld);
-        Paint.FontMetrics fm = trace.getFontMetrics();
-        float tw = trace.measureText(text);
-        canvas.drawRect(4, 4, 4 + tw + 12, 4 + (fm.descent - fm.ascent) + 8, traceBg);
-        canvas.drawText(text, 10, 4 - fm.ascent + 4, trace);
+        Paint.FontMetrics fm = k.trace.getFontMetrics();
+        float tw = k.trace.measureText(text);
+        canvas.drawRect(4, 4, 4 + tw + 12, 4 + (fm.descent - fm.ascent) + 8, k.traceBg);
+        canvas.drawText(text, 10, 4 - fm.ascent + 4, k.trace);
     }
 
     private double traceXWorld;
@@ -631,32 +876,75 @@ public class GraphView extends View {
         }
     }
 
-    /** Renders the current graph to a bitmap for PNG export. */
-    public Bitmap exportBitmap(int width, int height) {
-        Bitmap bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
-        Canvas canvas = new Canvas(bmp);
-        GraphWindow saved = new GraphWindow(window.xMin, window.xMax, window.yMin, window.yMax);
-        int sw = getWidth();
-        int sh = getHeight();
-        boolean savedSliderDrag = sliderDrag;
-        sliderDrag = false;
-        try {
-            window.fitAspect(width, height);
-            List<Cache> savedCache = new ArrayList<>(cache);
-            sampleFor(width, height);
-            render(canvas, width, height);
-            window.set(saved.xMin, saved.xMax, saved.yMin, saved.yMax);
-            window.fitAspect(sw, sh);
-            cache.clear();
-            cache.addAll(savedCache);
-        } finally {
-            sliderDrag = savedSliderDrag;
-        }
-        return bmp;
+    /**
+     * Renders the current graph to a bitmap on a background thread and hands
+     * the result to {@code callback} on the main thread. Export is one
+     * single-pass resample (no tiling) at the export resolution, from the
+     * fitted window so the PNG matches the view exactly; the live window and
+     * cache are never touched, so an in-flight export cannot disturb pan/zoom.
+     */
+    public void exportBitmapAsync(int width, int height, ExportCallback callback) {
+        final int w = Math.max(1, width);
+        final int h = Math.max(1, height);
+        final List<GraphSeries> snap = series;
+        final GraphWindow win = new GraphWindow(window.xMin, window.xMax, window.yMin, window.yMax);
+        win.fitAspect(w, h);
+        final Angles.Unit unit = angleUnit;
+        final Environment envSnapshot = sharedEnv == null ? null : sharedEnv.copy();
+        Thread t = new Thread(() -> {
+            List<Cache> caches = sampleForExport(snap, win, w, h, unit, envSnapshot);
+            Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(bmp);
+            // A dedicated paint/path kit: onDraw may be using the view's one.
+            Kit exportKit = new Kit();
+            exportKit.configure();
+            render(canvas, w, h, win, new DrawState(snap, caches), false, exportKit);
+            callback.onBitmap(bmp);
+        }, "graph-export");
+        t.setDaemon(true);
+        t.start();
     }
 
-    private void sampleFor(int w, int h) {
-        sampleInternal(w, h, IMPLICIT_BASE_EXPORT);
+    /** Receives the rendered bitmap on the export worker thread. */
+    public interface ExportCallback {
+        /**
+         * Called off the UI thread once the bitmap is ready; callers that touch
+         * views must post to the main thread themselves.
+         */
+        void onBitmap(Bitmap bmp);
+    }
+
+    private List<Cache> sampleForExport(List<GraphSeries> snap, GraphWindow win, int w, int h,
+                                        Angles.Unit unit, Environment envSnapshot) {
+        List<SamplePiece> pieces = new ArrayList<>();
+        int depth = implicitDepth(w, IMPLICIT_BASE_EXPORT);
+        for (int si = 0; si < snap.size(); si++) {
+            GraphSeries s = snap.get(si);
+            Environment env = envSnapshot == null ? new Environment() : envSnapshot.copy();
+            Expression f1 = s.f1.forEnv(env);
+            Expression f2 = s.f2 == null ? null : s.f2.forEnv(env);
+            List<Sampler.Segment> segs = null;
+            boolean[][] mask = null;
+            switch (s.kind) {
+                case FUNCTION -> segs = Sampler.function(f1, win, w);
+                case PARAMETRIC -> segs = Sampler.parametric(f1, f2, 0, 2 * Math.PI, win, w, h);
+                case POLAR -> {
+                    double[] r = angleRange(unit);
+                    segs = Sampler.polar(f1, unit, r[0], r[1], win, w, h);
+                }
+                case IMPLICIT -> segs = Sampler.implicit(f1, win,
+                        IMPLICIT_BASE_EXPORT, IMPLICIT_BASE_EXPORT, depth);
+                case INEQUALITY -> {
+                    Sampler.Sample sample = Sampler.implicitAndRegion(f1, s.shadePositive, win,
+                            IMPLICIT_BASE_EXPORT, IMPLICIT_BASE_EXPORT, depth);
+                    segs = sample.segments();
+                    mask = sample.mask();
+                }
+                default -> { }
+            }
+            pieces.add(new SamplePiece(si, segs, mask));
+        }
+        return assemble(pieces, snap, win, w, h, false, IMPLICIT_BASE_EXPORT);
     }
 
     private static double niceStep(double range, int divisions) {
@@ -676,6 +964,16 @@ public class GraphView extends View {
         }
         int decimals = Math.max(0, (int) Math.ceil(-Math.log10(step)));
         return String.format(java.util.Locale.US, "%." + decimals + "f", v);
+    }
+
+    private static final class DrawState {
+        final List<GraphSeries> series;
+        final List<Cache> cache;
+
+        DrawState(List<GraphSeries> series, List<Cache> cache) {
+            this.series = series;
+            this.cache = cache;
+        }
     }
 
     private static final class Cache {

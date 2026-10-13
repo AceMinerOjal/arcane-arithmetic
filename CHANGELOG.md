@@ -17,6 +17,23 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `app_name` string resource and further string extraction.
 
 ### Changed
+- Graph sampling now runs on a background worker pool instead of the UI thread,
+  so implicit/inequality plots no longer stall pan, zoom and slider drags. A
+  worker count of `max(1, cores - 1)` keeps a core for the UI. Implicit curves
+  and inequality regions are split into disjoint coarse-row bands (an exact
+  partition of the single-pass grid, verified by tests) and fanned out across
+  the pool; function/parametric/polar curves run on one worker each. A
+  generation counter discards stale samples, and the last valid frame stays on
+  screen while a new one is computed (`calc.graph.TileSampler`).
+- Curve sampling is worker-safe: `Environment.copy()` snapshots the variable
+  map, and `Expression.forEnv(env)` clones an expression onto a worker-local
+  environment sharing the immutable parsed tree, so sampler threads never write
+  the shared environment (`Expression` evaluation counter is now atomic).
+- Graph export, table and analysis now run off the UI thread. Export resamples
+  the fitted window in a single pass on a throwaway thread (no tiling) with its
+  own paint/path set, so `onDraw` and the export never share mutable graphics
+  state; the encoded PNG is written on the same worker and only the result is
+  posted back.
 - Simplified the integer-exponent guard in `Rational.pow` and made
   `DegreeMarked.equals`/`hashCode` mutually consistent.
 - Graph sampling now follows GeoGebra's Euclidian plot package. Function,

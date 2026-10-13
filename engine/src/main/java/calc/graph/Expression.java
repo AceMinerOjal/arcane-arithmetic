@@ -6,6 +6,8 @@ import calc.engine.Lexer;
 import calc.engine.Parser;
 import calc.engine.ast.Node;
 
+import java.util.concurrent.atomic.AtomicLong;
+
 /**
  * A parsed graph expression that can be sampled many times without re-lexing.
  * Uses the same {@link Lexer}/{@link Parser} as COMPUTE (guide section 7:
@@ -16,15 +18,30 @@ public final class Expression {
 
     private final Node ast;
     private final Environment env;
-    private long evaluations;
+    private final AtomicLong evaluations = new AtomicLong();
 
     public Expression(String src, Environment env) {
         this.ast = new Parser(new Lexer(src).lex()).parse();
         this.env = env;
     }
 
+    Expression(Node ast, Environment env) {
+        this.ast = ast;
+        this.env = env;
+    }
+
+    /**
+     * A worker-local clone sharing this expression's immutable parsed tree but
+     * bound to its own {@link Environment}. Sampling tiles run concurrently on
+     * a pool; each one binds X/Y/θ on its own copy so the shared environment is
+     * never touched off the UI thread.
+     */
+    public Expression forEnv(Environment env) {
+        return new Expression(this.ast, env);
+    }
+
     public double value() {
-        evaluations++;
+        evaluations.incrementAndGet();
         try {
             return ast.eval(env).toDecimal();
         } catch (CalcException | ArithmeticException e) {
@@ -38,7 +55,7 @@ public final class Expression {
      * Package-private on purpose: it is a diagnostic, not part of the API.
      */
     long evaluations() {
-        return evaluations;
+        return evaluations.get();
     }
 
     public double at(String v, double x) {

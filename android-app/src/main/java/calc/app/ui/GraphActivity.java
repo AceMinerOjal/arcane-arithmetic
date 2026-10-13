@@ -37,8 +37,10 @@ import calc.engine.Angles;
 import calc.engine.Decimal;
 import calc.engine.Environment;
 import calc.graph.Analyzer;
+import calc.graph.Expression;
 import calc.graph.GraphWindow;
 import calc.graph.Slider;
+import calc.graph.TileSampler;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -47,6 +49,8 @@ import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * M7 Graph tab (guide section 7): live function/implicit/inequality/parametric/
@@ -82,6 +86,9 @@ public class GraphActivity extends BaseActivity {
 
         graphView = new GraphView(this);
         graphView.setAngleUnit(Angles.Unit.RAD);
+        // Sampling runs on workers; they copy this environment so slider and
+        // angle settings apply without touching it off the UI thread.
+        graphView.setSharedEnvironment(env);
         root.addView(graphView, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
@@ -205,6 +212,12 @@ public class GraphActivity extends BaseActivity {
             exprs.add(row.text());
         }
         settings.persistGraph(exprs, sliders, graphView.window());
+    }
+
+    @Override
+    protected void onDestroy() {
+        analysisPool.shutdownNow();
+        super.onDestroy();
     }
 
     private void onToolbar(String action) {
@@ -361,6 +374,13 @@ public class GraphActivity extends BaseActivity {
 
     private final android.os.Handler ui =
             new android.os.Handler(android.os.Looper.getMainLooper());
+    /**
+     * Background pool for table/analysis so their repeated evaluations never
+     * block the UI thread; sized like the graph sampler so a low-end device
+     * still leaves its single core to the UI.
+     */
+    private final ExecutorService analysisPool =
+            Executors.newFixedThreadPool(Math.max(1, TileSampler.workerCount()));
     private final Runnable recompileTask = this::recompile;
     private String lastSignature = "";
 
@@ -437,80 +457,115 @@ public class GraphActivity extends BaseActivity {
     }
 
     private void showAnalysis() {
-        List<GraphSeries> funcs = functionSeries();
+        final List<GraphSeries> funcs = functionSeries();
         if (funcs.isEmpty()) {
             toast(getString(R.string.graph_add_plot_first));
             return;
         }
-        GraphWindow w = graphView.window();
-        StringBuilder sb = new StringBuilder();
-        for (GraphSeries s : funcs) {
-            sb.append(s.label).append('\n');
-            List<Double> roots = Analyzer.roots(s.f1, w);
-            sb.append("  roots: ").append(list(roots)).append('\n');
-            double y0 = Analyzer.yIntercept(s.f1);
-            sb.append("  y-intercept: ").append(Double.isNaN(y0) ? "\u2014" : trim(y0)).append('\n');
-            List<Analyzer.Extremum> ex = Analyzer.extrema(s.f1, w);
-            sb.append("  extrema: ");
-            if (ex.isEmpty()) {
-                sb.append("\u2014");
-            } else {
-                for (int i = 0; i < ex.size(); i++) {
-                    Analyzer.Extremum e = ex.get(i);
-                    if (i > 0) {
-                        sb.append(", ");
+        final GraphWindow w = snapshotWindow();
+        // Copy on the UI thread: workers must never read the shared environment
+        // (the UI thread owns it), so each series gets its own copy off that one.
+        final Environment snapshot = env.copy();
+        analysisPool.execute(() -> {
+            StringBuilder sb = new StringBuilder();
+            for (GraphSeries s : funcs) {
+                Expression f = s.f1.forEnv(snapshot.copy());
+                sb.append(s.label).append('\n');
+                List<Double> roots = Analyzer.roots(f, w);
+                sb.append("  roots: ").append(list(roots)).append('\n');
+                double y0 = Analyzer.yIntercept(f);
+                sb.append("  y-intercept: ").append(Double.isNaN(y0) ? "\u2014" : trim(y0)).append('\n');
+                List<Analyzer.Extremum> ex = Analyzer.extrema(f, w);
+                sb.append("  extrema: ");
+                if (ex.isEmpty()) {
+                    sb.append("\u2014");
+                } else {
+                    for (int i = 0; i < ex.size(); i++) {
+                        Analyzer.Extremum e = ex.get(i);
+                        if (i > 0) {
+                            sb.append(", ");
+                        }
+                        sb.append(e.maximum() ? "max" : "min")
+                                .append(" (").append(trim(e.x())).append(", ")
+                                .append(trim(e.y())).append(")");
                     }
-                    sb.append(e.maximum() ? "max" : "min")
-                            .append(" (").append(trim(e.x())).append(", ")
-                            .append(trim(e.y())).append(")");
                 }
+                sb.append("\n\n");
             }
-            sb.append("\n\n");
-        }
-        if (funcs.size() >= 2) {
-            List<Double> xs = Analyzer.intersections(funcs.get(0).f1, funcs.get(1).f1, w);
-            sb.append("Intersections ").append(funcs.get(0).label).append(" \u2229 ")
-                    .append(funcs.get(1).label).append(": ").append(list(xs));
-        }
-        dialog(getString(R.string.graph_analysis_title), sb.toString());
+            if (funcs.size() >= 2) {
+                Expression f0 = funcs.get(0).f1.forEnv(snapshot.copy());
+                Expression f1 = funcs.get(1).f1.forEnv(snapshot.copy());
+                List<Double> xs = Analyzer.intersections(f0, f1, w);
+                sb.append("Intersections ").append(funcs.get(0).label).append(" \u2229 ")
+                        .append(funcs.get(1).label).append(": ").append(list(xs));
+            }
+            final String body = sb.toString();
+            postUi(() -> dialog(getString(R.string.graph_analysis_title), body));
+        });
     }
 
     private void showTable() {
-        List<GraphSeries> funcs = functionSeries();
+        final List<GraphSeries> funcs = functionSeries();
         if (funcs.isEmpty()) {
             toast(getString(R.string.graph_add_plot_first));
             return;
         }
-        GraphWindow w = graphView.window();
-        int steps = 10;
-        StringBuilder sb = new StringBuilder();
-        sb.append("x");
-        for (GraphSeries s : funcs) {
-            sb.append("\t").append(s.label);
-        }
-        sb.append('\n');
-        for (int i = 0; i <= steps; i++) {
-            double x = w.xMin + w.xRange() * i / steps;
-            sb.append(trim(x));
+        final GraphWindow w = snapshotWindow();
+        final int steps = 10;
+        final Environment snapshot = env.copy();
+        analysisPool.execute(() -> {
+            List<Expression> fs = new ArrayList<>();
             for (GraphSeries s : funcs) {
-                double y = s.f1.at("X", x);
-                sb.append('\t').append(Double.isNaN(y) ? "\u2014" : trim(y));
+                fs.add(s.f1.forEnv(snapshot.copy()));
+            }
+            StringBuilder sb = new StringBuilder();
+            sb.append("x");
+            for (GraphSeries s : funcs) {
+                sb.append('\t').append(s.label);
             }
             sb.append('\n');
-        }
-        dialog(getString(R.string.graph_table_title), sb.toString());
+            for (int i = 0; i <= steps; i++) {
+                double x = w.xMin + w.xRange() * i / steps;
+                sb.append(trim(x));
+                for (Expression f : fs) {
+                    double y = f.at("X", x);
+                    sb.append('\t').append(Double.isNaN(y) ? "\u2014" : trim(y));
+                }
+                sb.append('\n');
+            }
+            final String body = sb.toString();
+            postUi(() -> dialog(getString(R.string.graph_table_title), body));
+        });
+    }
+
+    /** Immutable copy of the live viewport for background analysis. */
+    private GraphWindow snapshotWindow() {
+        GraphWindow live = graphView.window();
+        return new GraphWindow(live.xMin, live.xMax, live.yMin, live.yMax);
+    }
+
+    private void postUi(Runnable r) {
+        ui.post(() -> {
+            if (!isFinishing() && !isDestroyed()) {
+                r.run();
+            }
+        });
     }
 
     // --------------------------------------------------------------- export
 
     private void exportPng() {
-        Bitmap bmp = graphView.exportBitmap(1290, 1290);
-        try {
-            Uri saved = saveBitmap(bmp, "graph-" + System.currentTimeMillis());
-            toast(getString(R.string.graph_exported, saved.getLastPathSegment()));
-        } catch (IOException e) {
-            toast(getString(R.string.graph_export_failed, e.getMessage()));
-        }
+        // The callback runs on the export worker thread, so encode + write the
+        // PNG there too; only the toast hops back to the UI thread.
+        graphView.exportBitmapAsync(1290, 1290, bmp -> {
+            try {
+                Uri saved = saveBitmap(bmp, "graph-" + System.currentTimeMillis());
+                final String name = saved.getLastPathSegment();
+                postUi(() -> toast(getString(R.string.graph_exported, name)));
+            } catch (IOException e) {
+                postUi(() -> toast(getString(R.string.graph_export_failed, e.getMessage())));
+            }
+        });
     }
 
     /** Saves to the Pictures library on API 29+ (visible in gallery), else app storage. */
@@ -555,23 +610,31 @@ public class GraphActivity extends BaseActivity {
 
     /** Shares the rendered graph as an image via the app's {@link ExportProvider}. */
     private void shareGraph() {
-        Bitmap bmp = graphView.exportBitmap(1080, 1080);
-        try {
-            File out = new File(ExportProvider.sharedDir(this), "graph-share.png");
-            try (FileOutputStream fos = new FileOutputStream(out)) {
-                if (!bmp.compress(Bitmap.CompressFormat.PNG, 100, fos)) {
-                    throw new IOException("PNG encode failed");
+        // Snapshot the caption on the UI thread so the worker never iterates the
+        // live plot rows.
+        final String caption = shareCaption();
+        graphView.exportBitmapAsync(1080, 1080, bmp -> {
+            try {
+                File out = new File(ExportProvider.sharedDir(this), "graph-share.png");
+                try (FileOutputStream fos = new FileOutputStream(out)) {
+                    if (!bmp.compress(Bitmap.CompressFormat.PNG, 100, fos)) {
+                        throw new IOException("PNG encode failed");
+                    }
                 }
+                final Uri uri = ExportProvider.uriFor(this, out);
+                // startActivity must run on the UI thread.
+                postUi(() -> {
+                    Intent i = new Intent(Intent.ACTION_SEND);
+                    i.setType("image/png");
+                    i.putExtra(Intent.EXTRA_STREAM, uri);
+                    i.putExtra(Intent.EXTRA_TEXT, caption);
+                    i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    startActivity(Intent.createChooser(i, getString(R.string.graph_share)));
+                });
+            } catch (IOException e) {
+                postUi(() -> toast(getString(R.string.graph_export_failed, e.getMessage())));
             }
-            Intent i = new Intent(Intent.ACTION_SEND);
-            i.setType("image/png");
-            i.putExtra(Intent.EXTRA_STREAM, ExportProvider.uriFor(this, out));
-            i.putExtra(Intent.EXTRA_TEXT, shareCaption());
-            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            startActivity(Intent.createChooser(i, getString(R.string.graph_share)));
-        } catch (IOException e) {
-            toast(getString(R.string.graph_export_failed, e.getMessage()));
-        }
+        });
     }
 
     private String shareCaption() {

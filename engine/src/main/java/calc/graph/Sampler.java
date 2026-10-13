@@ -65,6 +65,17 @@ public final class Sampler {
      * curves, whose neighbouring columns differ by far less than a viewport.
      */
     public static List<Segment> function(Expression f, GraphWindow w, int width) {
+        return functionBand(f, w, width, 0, width);
+    }
+
+    /**
+     * {@link #function} restricted to pixel columns {@code [c0, c1]} inclusive.
+     * Tiles share their boundary column (both evaluate it), so the merged
+     * polyline is the full-column polyline with the seam column duplicated — the
+     * renderer's decimation drops the zero-length seam segment.
+     */
+    public static List<Segment> functionBand(Expression f, GraphWindow w, int width,
+                                             int c0, int c1) {
         List<Segment> out = new ArrayList<>();
         List<Double> xs = new ArrayList<>();
         List<Double> ys = new ArrayList<>();
@@ -76,7 +87,7 @@ public final class Sampler {
         double farLow = w.yMin - Math.abs(w.yRange());
         double farHigh = w.yMax + Math.abs(w.yRange());
         double lastY = Double.NaN;
-        for (int i = 0; i <= width; i++) {
+        for (int i = c0; i <= c1; i++) {
             double x = w.pxToX(i + 0.5, width);
             double y = f.at(XVAR, x);
             boolean finite = !Double.isNaN(y) && !Double.isInfinite(y);
@@ -114,28 +125,52 @@ public final class Sampler {
     public static List<Segment> parametric(Expression fx, Expression fy,
                                            double tMin, double tMax,
                                            GraphWindow w, int width, int height) {
-        return adaptive(t -> {
+        return parametricBand(fx, fy, tMin, tMax, w, width, height, minSamplesFor(width));
+    }
+
+    /**
+     * {@link #parametric} over {@code [t0, t1]} with an explicit minimum chord
+     * count, so parameter-range tiles share one consistent sampling density.
+     */
+    public static List<Segment> parametricBand(Expression fx, Expression fy,
+                                               double t0, double t1,
+                                               GraphWindow w, int width, int height,
+                                               int minSamples) {
+        return adaptiveRange(t -> {
             double x = fx.at("T", t);
             double y = fy.at("T", t);
             if (Double.isNaN(x) || Double.isNaN(y)) {
                 return null;
             }
             return new double[]{x, y};
-        }, tMin, tMax, w, width, height);
+        }, t0, t1, minSamples, w, width, height);
     }
 
     /** r = f(theta) in polar form for the current angle unit, adaptively sub-sampled. */
     public static List<Segment> polar(Expression fr, Angles.Unit unit,
                                       double thMin, double thMax,
                                       GraphWindow w, int width, int height) {
-        return adaptive(t -> {
+        return polarBand(fr, unit, thMin, thMax, w, width, height, minSamplesFor(width));
+    }
+
+    /** {@link #polar} over {@code [t0, t1]} with an explicit minimum chord count. */
+    public static List<Segment> polarBand(Expression fr, Angles.Unit unit,
+                                          double t0, double t1,
+                                          GraphWindow w, int width, int height,
+                                          int minSamples) {
+        return adaptiveRange(t -> {
             double r = fr.at("\u03b8", t);
             if (Double.isNaN(r)) {
                 return null;
             }
             double a = Angles.toRadians(t, unit);
             return new double[]{r * Math.cos(a), r * Math.sin(a)};
-        }, thMin, thMax, w, width, height);
+        }, t0, t1, minSamples, w, width, height);
+    }
+
+    /** Minimum initial chords for curve sampling at a given pixel width. */
+    public static int minSamplesFor(int width) {
+        return Math.max(MIN_SAMPLE, width / 6);
     }
 
     private interface Curve2D {
@@ -163,12 +198,13 @@ public final class Sampler {
         }
     }
 
-    private static List<Segment> adaptive(Curve2D c, double tMin, double tMax,
-                                          GraphWindow w, int width, int height) {
+    private static List<Segment> adaptiveRange(Curve2D c, double tMin, double tMax,
+                                               int minSamples,
+                                               GraphWindow w, int width, int height) {
         List<Segment> out = new ArrayList<>();
         List<Double> xs = new ArrayList<>();
         List<Double> ys = new ArrayList<>();
-        int min = Math.max(MIN_SAMPLE, width / 6);
+        int min = Math.max(2, minSamples);
         double step = (tMax - tMin) / min;
         double tL = tMin;
         Point left = eval(c, tL, w, width, height);
@@ -290,7 +326,23 @@ public final class Sampler {
             return List.of();
         }
         double[][] v = evalGrid(g, w, gw, gh);
-        return contour(g, w, gw, gh, v, depth);
+        return contourRange(g, w, gw, gh, v, depth, 0, gh);
+    }
+
+    /**
+     * {@link #implicit(Expression, GraphWindow, int, int, int)} restricted to
+     * the coarse cell rows {@code [j0, j1)}. Each band evaluates vertex rows
+     * {@code [j0, j1]} so cells on either side of a seam share identical corner
+     * values; cells are disjoint across bands, so concatenating bands in order
+     * reproduces the single-pass contour exactly.
+     */
+    public static List<Segment> implicitBand(Expression g, GraphWindow w, int gw, int gh,
+                                             int depth, int j0, int j1) {
+        if (gw <= 0 || gh <= 0 || j1 <= j0) {
+            return List.of();
+        }
+        double[][] v = evalGridRows(g, w, gw, gh, j0, j1);
+        return contourRange(g, w, gw, gh, v, depth, j0, j1);
     }
 
     /**
@@ -301,16 +353,23 @@ public final class Sampler {
      */
     public static Sample implicitAndRegion(Expression g, boolean shadePositive,
                                            GraphWindow w, int gw, int gh, int depth) {
-        if (gw <= 0 || gh <= 0) {
+        return implicitAndRegionBand(g, shadePositive, w, gw, gh, depth, 0, gh);
+    }
+
+    /** {@link #implicitAndRegion} over coarse cell rows {@code [j0, j1)}. */
+    public static Sample implicitAndRegionBand(Expression g, boolean shadePositive,
+                                               GraphWindow w, int gw, int gh, int depth,
+                                               int j0, int j1) {
+        if (gw <= 0 || gh <= 0 || j1 <= j0) {
             return new Sample(List.of(), new boolean[0][0]);
         }
-        double[][] v = evalGrid(g, w, gw, gh);
-        List<Segment> segs = contour(g, w, gw, gh, v, depth);
-        boolean[][] mask = new boolean[gh][gw];
-        for (int j = 0; j < gh; j++) {
+        double[][] v = evalGridRows(g, w, gw, gh, j0, j1);
+        List<Segment> segs = contourRange(g, w, gw, gh, v, depth, j0, j1);
+        boolean[][] mask = new boolean[j1 - j0][gw];
+        for (int j = j0; j < j1; j++) {
             for (int i = 0; i < gw; i++) {
                 double avg = (v[j][i] + v[j][i + 1] + v[j + 1][i] + v[j + 1][i + 1]) / 4;
-                mask[j][i] = !Double.isNaN(avg)
+                mask[j - j0][i] = !Double.isNaN(avg)
                         && (shadePositive ? avg > 0 : avg < 0);
             }
         }
@@ -318,8 +377,14 @@ public final class Sampler {
     }
 
     private static double[][] evalGrid(Expression g, GraphWindow w, int gw, int gh) {
+        return evalGridRows(g, w, gw, gh, 0, gh);
+    }
+
+    /** Coarse vertex rows {@code [j0, j1]} of {@code implicit}'s grid. */
+    private static double[][] evalGridRows(Expression g, GraphWindow w, int gw, int gh,
+                                           int j0, int j1) {
         double[][] v = new double[gh + 1][gw + 1];
-        for (int j = 0; j <= gh; j++) {
+        for (int j = j0; j <= j1; j++) {
             double y = w.yMin + w.yRange() * j / gh;
             for (int i = 0; i <= gw; i++) {
                 double x = w.xMin + w.xRange() * i / gw;
@@ -329,11 +394,11 @@ public final class Sampler {
         return v;
     }
 
-    private static List<Segment> contour(Expression g, GraphWindow w, int gw, int gh,
-                                         double[][] v, int depth) {
+    private static List<Segment> contourRange(Expression g, GraphWindow w, int gw, int gh,
+                                              double[][] v, int depth, int j0, int j1) {
         List<Segment> out = new ArrayList<>();
         if (depth <= 0) {
-            contourFromGrid(out, w, gw, gh, v);
+            contourFromGridRange(out, w, gw, gh, v, j0, j1);
             return out;
         }
         int scale = 1 << depth;                 // fine cells per coarse cell
@@ -342,7 +407,7 @@ public final class Sampler {
         long budget = Math.max(4096, (long) (gw + 1) * (gh + 1) * 4);
         Map<Long, Double> memo = new HashMap<>();
         long[] evals = {0};
-        for (int j = 0; j < gh; j++) {
+        for (int j = j0; j < j1; j++) {
             for (int i = 0; i < gw; i++) {
                 if (crossing(v[j][i], v[j][i + 1], v[j + 1][i], v[j + 1][i + 1])) {
                     refine(g, w, gw, gh, fw, fh, scale, v, memo, evals, budget,
@@ -353,10 +418,9 @@ public final class Sampler {
         return out;
     }
 
-    /** Plain marching squares over the coarse grid (depth 0 fallback). */
-    private static void contourFromGrid(List<Segment> out, GraphWindow w, int gw, int gh,
-                                        double[][] v) {
-        for (int j = 0; j < gh; j++) {
+    private static void contourFromGridRange(List<Segment> out, GraphWindow w, int gw, int gh,
+                                             double[][] v, int j0, int j1) {
+        for (int j = j0; j < j1; j++) {
             for (int i = 0; i < gw; i++) {
                 cell(out, w.xMin + w.xRange() * i / gw, w.xMin + w.xRange() * (i + 1) / gw,
                         w.yMin + w.yRange() * j / gh, w.yMin + w.yRange() * (j + 1) / gh,

@@ -89,6 +89,21 @@ public final class Environment {
         this.digits = digits;
     }
 
+    /**
+     * A deep-enough snapshot for worker threads: the variable map is copied
+     * (values are immutable {@link Number}s), so a worker that binds X/Y/θ
+     * while sampling never mutates the shared environment the UI thread owns.
+     */
+    public Environment copy() {
+        Environment c = new Environment();
+        c.vars.putAll(vars);
+        c.ans = ans;
+        c.preAns = preAns;
+        c.angleUnit = angleUnit;
+        c.digits = digits;
+        return c;
+    }
+
     /** Returns the stored value or {@code null} when the name is unset (no slot default). */
     public Number peek(String rawName) {
         return vars.get(rawName.toUpperCase(Locale.ROOT));
