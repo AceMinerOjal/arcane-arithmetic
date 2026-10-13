@@ -117,6 +117,14 @@ public class GraphView extends View {
         return gridOn;
     }
 
+    public boolean isTraceOn() {
+        return traceOn;
+    }
+
+    public void setTrace(boolean on) {
+        setTraceOn(on);
+    }
+
     public void setTraceOn(boolean on) {
         traceOn = on;
         if (!on) {
@@ -182,14 +190,14 @@ public class GraphView extends View {
     }
 
     private void sample() {
+        sampleInternal(getWidth(), getHeight(), sliderDrag ? 80 : 140, sliderDrag ? 64 : 120, sliderDrag ? 80 : 140, sliderDrag ? 64 : 120);
+    }
+
+    private void sampleInternal(int w, int h, int res, int maskRes, int implicitRes, int implicitMaskRes) {
         cache.clear();
-        int w = getWidth();
         if (w <= 0) {
             return;
         }
-        int h = getHeight();
-        int res = sliderDrag ? 80 : 140;
-        int mask = sliderDrag ? 64 : 120;
         for (GraphSeries s : series) {
             Cache c = new Cache();
             switch (s.kind) {
@@ -201,12 +209,12 @@ public class GraphView extends View {
                     c.segs = Sampler.polar(s.f1, currentAngleUnit(),
                             range[0], range[1], window, w, h);
                 }
-                case IMPLICIT -> c.segs = Sampler.implicit(s.f1, window, res, res);
+                case IMPLICIT -> c.segs = Sampler.implicit(s.f1, window, implicitRes, implicitRes);
                 case INEQUALITY -> {
-                    c.segs = Sampler.implicit(s.f1, window, res, res);
-                    c.mask = Sampler.region(s.f1, s.shadePositive, window, mask, mask);
-                    c.maskW = mask;
-                    c.maskH = mask;
+                    c.segs = Sampler.implicit(s.f1, window, implicitRes, implicitRes);
+                    c.mask = Sampler.region(s.f1, s.shadePositive, window, implicitMaskRes, implicitMaskRes);
+                    c.maskW = implicitMaskRes;
+                    c.maskH = implicitMaskRes;
                 }
                 default -> { }
             }
@@ -267,7 +275,7 @@ public class GraphView extends View {
         if (gridOn) {
             drawGrid(canvas, w, h);
         }
-        for (int i = 0; i < series.size(); i++) {
+        for (int i = 0; i < series.size() && i < cache.size(); i++) {
             drawSeries(canvas, w, h, series.get(i), cache.get(i));
         }
         drawTrace(canvas, w, h);
@@ -484,7 +492,7 @@ public class GraphView extends View {
                     window.pan(dxWorld, dyWorld);
                     lastX = x;
                     lastY = y;
-                    sample();
+                    requestRefresh();
                     invalidate();
                 }
                 return true;
@@ -521,42 +529,25 @@ public class GraphView extends View {
         GraphWindow saved = new GraphWindow(window.xMin, window.xMax, window.yMin, window.yMax);
         int sw = getWidth();
         int sh = getHeight();
-        window.fitAspect(width, height);
-        List<Cache> savedCache = new ArrayList<>(cache);
-        sampleFor(width, height);
-        render(canvas, width, height);
-        window.set(saved.xMin, saved.xMax, saved.yMin, saved.yMax);
-        window.fitAspect(sw, sh);
-        cache.clear();
-        cache.addAll(savedCache);
+        boolean savedSliderDrag = sliderDrag;
+        sliderDrag = false;
+        try {
+            window.fitAspect(width, height);
+            List<Cache> savedCache = new ArrayList<>(cache);
+            sampleFor(width, height);
+            render(canvas, width, height);
+            window.set(saved.xMin, saved.xMax, saved.yMin, saved.yMax);
+            window.fitAspect(sw, sh);
+            cache.clear();
+            cache.addAll(savedCache);
+        } finally {
+            sliderDrag = savedSliderDrag;
+        }
         return bmp;
     }
 
     private void sampleFor(int w, int h) {
-        // Reuse sample() but at export resolution by temporarily pretending size.
-        // Simpler: re-run per-series with the export width.
-        cache.clear();
-        for (GraphSeries s : series) {
-            Cache c = new Cache();
-            switch (s.kind) {
-                case FUNCTION -> c.segs = Sampler.function(s.f1, window, w);
-                case PARAMETRIC -> c.segs = Sampler.parametric(s.f1, s.f2,
-                        0, 2 * Math.PI, window, w, h);
-                case POLAR -> {
-                    double[] r = angleRange();
-                    c.segs = Sampler.polar(s.f1, angleUnit, r[0], r[1], window, w, h);
-                }
-                case IMPLICIT -> c.segs = Sampler.implicit(s.f1, window, 220, 220);
-                case INEQUALITY -> {
-                    c.segs = Sampler.implicit(s.f1, window, 220, 220);
-                    c.mask = Sampler.region(s.f1, s.shadePositive, window, 160, 160);
-                    c.maskW = 160;
-                    c.maskH = 160;
-                }
-                default -> { }
-            }
-            cache.add(c);
-        }
+        sampleInternal(w, h, 140, 120, 220, 160);
     }
 
     private static double niceStep(double range, int divisions) {

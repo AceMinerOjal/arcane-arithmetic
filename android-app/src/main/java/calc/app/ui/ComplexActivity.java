@@ -47,7 +47,7 @@ public class ComplexActivity extends BaseActivity {
         root.addView(title);
 
         input = new EditText(this);
-        input.setHint("e.g. (2+3i)*(1-i)");
+        input.setHint(R.string.complex_hint);
         input.setHintTextColor(Palette.subtext0);
         input.setTextColor(Palette.text);
         input.setInputType(InputType.TYPE_CLASS_TEXT);
@@ -56,8 +56,9 @@ public class ComplexActivity extends BaseActivity {
         LinearLayout r1 = new LinearLayout(this);
         r1.setOrientation(LinearLayout.HORIZONTAL);
         r1.addView(button("i", v -> insert("i")));
-        r1.addView(button("Evaluate", v -> evaluate()));
-        r1.addView(button("Clear", v -> { input.setText(""); results.setText(""); }));
+        r1.addView(button(getString(R.string.action_evaluate), v -> evaluate()));
+        r1.addView(button(getString(R.string.action_clear),
+                v -> { input.setText(""); results.setText(""); }));
         root.addView(r1);
 
         LinearLayout r2 = new LinearLayout(this);

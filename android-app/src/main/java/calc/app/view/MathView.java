@@ -252,7 +252,7 @@ public class MathView extends View {
         @Override
         void place(float x, float baseline, Caret c) {
             for (int k = 0; k <= text.length(); k++) {
-                float px = x + (text.isEmpty() ? 0f : paint.measureText(text, 0, k));
+                float px = x + (text.isEmpty() ? 0f : charWidth * k);
                 c.set(start + k, px, baseline, ascent, descent);
             }
         }

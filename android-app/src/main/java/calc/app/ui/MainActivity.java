@@ -486,7 +486,7 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
             labels[i] = e.expr() + (e.result().isEmpty() ? "" : "  =  " + e.result());
         }
         new AlertDialog.Builder(this)
-                .setTitle("HISTORY")
+                .setTitle(R.string.history_title)
                 .setItems(labels, (DialogInterface d, int which) -> {
                     expr.setLength(0);
                     expr.append(es.get(which).expr());
@@ -495,11 +495,11 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
                     replayIndex = -1;
                     refresh();
                 })
-                .setNeutralButton("Clear", (DialogInterface d, int which) -> {
+                .setNeutralButton(R.string.action_clear, (DialogInterface d, int which) -> {
                     history.clear();
-                    hint("History cleared");
+                    hint(getString(R.string.hint_history_cleared));
                 })
-                .setNegativeButton("Close", null)
+                .setNegativeButton(R.string.action_close, null)
                 .show();
     }
 
@@ -644,7 +644,7 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
                 "VARIABLES"
         };
         new AlertDialog.Builder(this)
-                .setTitle("MODE")
+                .setTitle(R.string.mode_title)
                 .setItems(modes, (DialogInterface d, int which) -> {
                     switch (which) {
                         case 1 -> startActivity(new Intent(this, ComplexActivity.class));
@@ -675,7 +675,7 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
 
     private void openSettings() {
         AlertDialog.Builder b = new AlertDialog.Builder(this);
-        b.setTitle("SETUP");
+        b.setTitle(R.string.setup_title);
 
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -728,7 +728,7 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
         box.addView(familySpinner);
         b.setView(box);
 
-        b.setPositiveButton("OK", (DialogInterface d, int which) -> {
+        b.setPositiveButton(R.string.action_ok, (DialogInterface d, int which) -> {
             for (int i = 0; i < units.getChildCount(); i++) {
                 RadioButton rb = (RadioButton) units.getChildAt(i);
                 if (rb.isChecked()) {
@@ -748,7 +748,7 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
             env.setDigits(settings.digits());
             refresh();
         });
-        b.setNegativeButton("Cancel", null);
+        b.setNegativeButton(R.string.action_cancel, null);
         b.show();
     }
 
@@ -760,7 +760,7 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
             labels[i] = e.symbol() + "   " + valueString(e.value()) + " " + e.unit();
         }
         new AlertDialog.Builder(this)
-                .setTitle("CONSTANTS")
+                .setTitle(R.string.constants_title)
                 .setItems(labels, (DialogInterface d, int which) -> insert(valueString(all.get(which).value())))
                 .show();
     }
@@ -783,25 +783,25 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
         });
         EditText value = editField("1");
 
-        box.addView(label("Category"));
+        box.addView(label(getString(R.string.unit_category)));
         box.addView(category);
-        box.addView(label("From"));
+        box.addView(label(getString(R.string.unit_from)));
         box.addView(from);
-        box.addView(label("To"));
+        box.addView(label(getString(R.string.unit_to)));
         box.addView(to);
-        box.addView(label("Value"));
+        box.addView(label(getString(R.string.unit_value)));
         box.addView(value);
 
         new AlertDialog.Builder(this)
-                .setTitle("UNIT CONVERSION")
+                .setTitle(R.string.unit_conversion_title)
                 .setView(box)
-                .setPositiveButton("Convert", (DialogInterface d, int which) -> {
+                .setPositiveButton(R.string.action_convert, (DialogInterface d, int which) -> {
                     double v = parseDouble(value.getText().toString(), 0.0);
                     double result = Units.convert((String) category.getSelectedItem(),
                             (String) from.getSelectedItem(), (String) to.getSelectedItem(), v);
                     insert(valueString(result));
                 })
-                .setNegativeButton("Cancel", null)
+                .setNegativeButton(R.string.action_cancel, null)
                 .show();
     }
 
@@ -820,7 +820,7 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
         EditText f3 = editField("0");
         EditText[] fields = {f1, f2, f3};
         String[] names = {"a (or p / n)", "b (or x / r)", "c"};
-        box.addView(label("Problem class"));
+        box.addView(label(getString(R.string.steps_category)));
         box.addView(kind);
         for (int i = 0; i < 3; i++) {
             box.addView(label(names[i]));
@@ -828,9 +828,9 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
         }
 
         new AlertDialog.Builder(this)
-                .setTitle("TALES STEP-BY-STEP")
+                .setTitle(R.string.steps_title)
                 .setView(box)
-                .setPositiveButton("Solve", (DialogInterface d, int which) -> {
+                .setPositiveButton(R.string.action_solve, (DialogInterface d, int which) -> {
                     int k = kind.getSelectedItemPosition();
                     try {
                         StepRecorder.Solution sol = switch (k) {
@@ -845,16 +845,17 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
                         };
                         showSolution(sol);
                     } catch (RuntimeException e) {
-                        hint("Cannot solve: " + e.getMessage());
+                        hint(getString(R.string.hint_cannot_solve, e.getMessage()));
                     }
                 })
-                .setNegativeButton("Cancel", null)
+                .setNegativeButton(R.string.action_cancel, null)
                 .show();
     }
 
     private void showSolution(StepRecorder.Solution sol) {
         StringBuilder sb = new StringBuilder();
-        sb.append("Answer: ").append(sol.answer() == null ? "none (complex)" : format(sol.answer()));
+        sb.append(getString(R.string.steps_answer,
+                sol.answer() == null ? getString(R.string.steps_none_complex) : format(sol.answer())));
         sb.append("\n\n");
         for (Step s : sol.steps()) {
             sb.append(s.index()).append(". ").append(s.title()).append("\n    ")
@@ -875,9 +876,9 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
         ScrollView sc = new ScrollView(this);
         sc.addView(tv);
         new AlertDialog.Builder(this)
-                .setTitle("SOLUTION")
+                .setTitle(R.string.solution_title)
                 .setView(sc)
-                .setPositiveButton("OK", null)
+                .setPositiveButton(R.string.action_ok, null)
                 .show();
     }
 
@@ -929,6 +930,51 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
             return Long.toString((long) v);
         }
         return Double.toString(v);
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putString("expr", expr.toString());
+        outState.putInt("cursor", cursor);
+        outState.putBoolean("shift", shift);
+        outState.putBoolean("alpha", alpha);
+        outState.putBoolean("hyp", hyp);
+        outState.putBoolean("showResult", showResult);
+        outState.putInt("storeState", storeState);
+        outState.putInt("replayIndex", replayIndex);
+        outState.putString("replayStash", replayStash);
+        outState.putString("family", family.name());
+    }
+
+    @Override
+    protected void onRestoreInstanceState(Bundle savedInstanceState) {
+        super.onRestoreInstanceState(savedInstanceState);
+        if (savedInstanceState == null) {
+            return;
+        }
+        expr.setLength(0);
+        expr.append(savedInstanceState.getString("expr", ""));
+        cursor = savedInstanceState.getInt("cursor", expr.length());
+        shift = savedInstanceState.getBoolean("shift", false);
+        alpha = savedInstanceState.getBoolean("alpha", false);
+        hyp = savedInstanceState.getBoolean("hyp", false);
+        showResult = savedInstanceState.getBoolean("showResult", false);
+        storeState = savedInstanceState.getInt("storeState", 0);
+        replayIndex = savedInstanceState.getInt("replayIndex", -1);
+        replayStash = savedInstanceState.getString("replayStash", "");
+        String fam = savedInstanceState.getString("family", null);
+        if (fam != null) {
+            try {
+                family = KeypadFamily.valueOf(fam);
+                if (settings != null) {
+                    settings.setKeypadFamily(family);
+                }
+                buildKeypad();
+            } catch (Exception ignored) {
+            }
+        }
+        refresh();
     }
 
     @Override

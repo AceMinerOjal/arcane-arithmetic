@@ -68,7 +68,7 @@ public class MatrixActivity extends BaseActivity {
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
         power = new EditText(this);
-        power.setHint("power (for A^n)");
+        power.setHint(R.string.matrix_power_hint);
         power.setHintTextColor(Palette.subtext0);
         power.setTextColor(Palette.text);
         power.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_SIGNED);

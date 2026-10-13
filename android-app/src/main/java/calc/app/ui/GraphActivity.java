@@ -3,10 +3,14 @@ import calc.app.R;
 import calc.app.data.AppSettings;
 
 import android.app.AlertDialog;
+import android.content.ContentValues;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.graphics.Bitmap;
+import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.provider.MediaStore;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
@@ -18,6 +22,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import calc.app.data.ExportProvider;
 import calc.app.graph.GraphSeries;
 import calc.app.graph.GraphToolbar;
 import calc.app.graph.GraphView;
@@ -38,6 +43,7 @@ import calc.graph.Slider;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -149,6 +155,49 @@ public class GraphActivity extends BaseActivity {
     }
 
     @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        ArrayList<String> exprs = new ArrayList<>();
+        for (PlotRow row : plots) {
+            exprs.add(row.text());
+        }
+        outState.putStringArrayList("graph_exprs", exprs);
+        outState.putBoolean("graph_grid", graphView.gridOn());
+        outState.putBoolean("graph_trace", graphView.isTraceOn());
+        GraphWindow w = graphView.window();
+        outState.putDouble("wx0", w.xMin);
+        outState.putDouble("wx1", w.xMax);
+        outState.putDouble("wy0", w.yMin);
+        outState.putDouble("wy1", w.yMax);
+    }
+
+    @Override
+    protected void onRestoreInstanceState(Bundle savedInstanceState) {
+        super.onRestoreInstanceState(savedInstanceState);
+        if (savedInstanceState == null) {
+            return;
+        }
+        ArrayList<String> exprs = savedInstanceState.getStringArrayList("graph_exprs");
+        if (exprs != null && plots != null) {
+            for (int i = 0; i < Math.min(exprs.size(), plots.size()); i++) {
+                try {
+                    plots.get(i).setText(exprs.get(i));
+                } catch (Exception ignored) {
+                }
+            }
+        }
+        graphView.setGrid(savedInstanceState.getBoolean("graph_grid", graphView.gridOn()));
+        graphView.setTrace(savedInstanceState.getBoolean("graph_trace", graphView.isTraceOn()));
+        graphView.setWindow(new GraphWindow(
+                savedInstanceState.getDouble("wx0", -10),
+                savedInstanceState.getDouble("wx1", 10),
+                savedInstanceState.getDouble("wy0", -10),
+                savedInstanceState.getDouble("wy1", 10)));
+        graphView.invalidate();
+        scheduleRecompile();
+    }
+
+    @Override
     protected void onPause() {
         super.onPause();
         List<String> exprs = new ArrayList<>();
@@ -167,7 +216,7 @@ public class GraphActivity extends BaseActivity {
             case "\u2318" -> {
                 graphView.setBoxZoomArmed(true);
                 graphView.setTraceOn(false);
-                toast("Drag a rectangle to zoom");
+                toast(getString(R.string.graph_drag_zoom));
             }
             case "\u25c9" -> {
                 graphView.setBoxZoomArmed(false);
@@ -178,7 +227,7 @@ public class GraphActivity extends BaseActivity {
             case "Table" -> showTable();
             case "Analyze" -> showAnalysis();
             case "Export" -> exportPng();
-            case "Share" -> shareText();
+            case "Share" -> shareGraph();
             default -> { }
         }
     }
@@ -390,7 +439,7 @@ public class GraphActivity extends BaseActivity {
     private void showAnalysis() {
         List<GraphSeries> funcs = functionSeries();
         if (funcs.isEmpty()) {
-            toast("Add a y=f(x) plot first");
+            toast(getString(R.string.graph_add_plot_first));
             return;
         }
         GraphWindow w = graphView.window();
@@ -423,13 +472,13 @@ public class GraphActivity extends BaseActivity {
             sb.append("Intersections ").append(funcs.get(0).label).append(" \u2229 ")
                     .append(funcs.get(1).label).append(": ").append(list(xs));
         }
-        dialog("ANALYSIS", sb.toString());
+        dialog(getString(R.string.graph_analysis_title), sb.toString());
     }
 
     private void showTable() {
         List<GraphSeries> funcs = functionSeries();
         if (funcs.isEmpty()) {
-            toast("Add a y=f(x) plot first");
+            toast(getString(R.string.graph_add_plot_first));
             return;
         }
         GraphWindow w = graphView.window();
@@ -449,42 +498,91 @@ public class GraphActivity extends BaseActivity {
             }
             sb.append('\n');
         }
-        dialog("TABLE", sb.toString());
+        dialog(getString(R.string.graph_table_title), sb.toString());
     }
 
     // --------------------------------------------------------------- export
 
     private void exportPng() {
         Bitmap bmp = graphView.exportBitmap(1290, 1290);
-        File dir = getExternalFilesDir(null);
+        try {
+            Uri saved = saveBitmap(bmp, "graph-" + System.currentTimeMillis());
+            toast(getString(R.string.graph_exported, saved.getLastPathSegment()));
+        } catch (IOException e) {
+            toast(getString(R.string.graph_export_failed, e.getMessage()));
+        }
+    }
+
+    /** Saves to the Pictures library on API 29+ (visible in gallery), else app storage. */
+    private Uri saveBitmap(Bitmap bmp, String name) throws IOException {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ContentValues values = new ContentValues();
+            values.put(MediaStore.Images.Media.DISPLAY_NAME, name + ".png");
+            values.put(MediaStore.Images.Media.MIME_TYPE, "image/png");
+            values.put(MediaStore.Images.Media.RELATIVE_PATH,
+                    android.os.Environment.DIRECTORY_PICTURES + "/Arcane Arithmetic");
+            values.put(MediaStore.Images.Media.IS_PENDING, 1);
+            Uri target = getContentResolver()
+                    .insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+            if (target == null) {
+                throw new IOException("MediaStore unavailable");
+            }
+            try (OutputStream os = getContentResolver().openOutputStream(target)) {
+                if (os == null || !bmp.compress(Bitmap.CompressFormat.PNG, 100, os)) {
+                    throw new IOException("PNG encode failed");
+                }
+            }
+            ContentValues done = new ContentValues();
+            done.put(MediaStore.Images.Media.IS_PENDING, 0);
+            getContentResolver().update(target, done, null, null);
+            return target;
+        }
+        File dir = getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES);
         if (dir == null) {
             dir = getFilesDir();
         }
         if (!dir.exists() && !dir.mkdirs()) {
-            toast("Export failed: no storage");
-            return;
+            throw new IOException("no storage");
         }
-        File out = new File(dir, "graph-" + System.currentTimeMillis() + ".png");
+        File out = new File(dir, name + ".png");
         try (FileOutputStream fos = new FileOutputStream(out)) {
-            bmp.compress(Bitmap.CompressFormat.PNG, 100, fos);
-            toast("Saved " + out.getAbsolutePath());
+            if (!bmp.compress(Bitmap.CompressFormat.PNG, 100, fos)) {
+                throw new IOException("PNG encode failed");
+            }
+        }
+        return Uri.fromFile(out);
+    }
+
+    /** Shares the rendered graph as an image via the app's {@link ExportProvider}. */
+    private void shareGraph() {
+        Bitmap bmp = graphView.exportBitmap(1080, 1080);
+        try {
+            File out = new File(ExportProvider.sharedDir(this), "graph-share.png");
+            try (FileOutputStream fos = new FileOutputStream(out)) {
+                if (!bmp.compress(Bitmap.CompressFormat.PNG, 100, fos)) {
+                    throw new IOException("PNG encode failed");
+                }
+            }
+            Intent i = new Intent(Intent.ACTION_SEND);
+            i.setType("image/png");
+            i.putExtra(Intent.EXTRA_STREAM, ExportProvider.uriFor(this, out));
+            i.putExtra(Intent.EXTRA_TEXT, shareCaption());
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(Intent.createChooser(i, getString(R.string.graph_share)));
         } catch (IOException e) {
-            toast("Export failed: " + e.getMessage());
+            toast(getString(R.string.graph_export_failed, e.getMessage()));
         }
     }
 
-    private void shareText() {
-        StringBuilder sb = new StringBuilder("AndCalc graph\n");
+    private String shareCaption() {
+        StringBuilder sb = new StringBuilder(getString(R.string.app_name)).append(" graph\n");
         for (PlotRow row : plots) {
             String e = row.text().trim();
             if (!e.isEmpty()) {
                 sb.append(label(row)).append('\n');
             }
         }
-        Intent i = new Intent(Intent.ACTION_SEND);
-        i.setType("text/plain");
-        i.putExtra(Intent.EXTRA_TEXT, sb.toString());
-        startActivity(Intent.createChooser(i, "Share graph"));
+        return sb.toString();
     }
 
     private String label(PlotRow row) {

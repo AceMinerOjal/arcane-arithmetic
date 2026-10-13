@@ -102,6 +102,10 @@ public final class PlotRow extends LinearLayout {
         return visible;
     }
 
+    public void setText(String t) {
+        input.setText(t == null ? "" : t);
+    }
+
     public String text() {
         return input.getText().toString();
     }

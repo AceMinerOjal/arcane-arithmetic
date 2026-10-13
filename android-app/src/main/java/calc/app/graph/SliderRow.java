@@ -17,6 +17,7 @@ import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import calc.app.R;
 import calc.app.view.Palette;
 import calc.app.view.Ui;
 import calc.graph.Slider;
@@ -145,9 +146,9 @@ public final class SliderRow extends LinearLayout {
         form.addView(Ui.labeled(c, "max", fmax));
         form.addView(Ui.labeled(c, "step", fstep));
         new AlertDialog.Builder(c)
-                .setTitle("SLIDER \u2014 " + slider.name)
+                .setTitle(c.getString(R.string.slider_title, slider.name))
                 .setView(form)
-                .setPositiveButton("OK", (DialogInterface d, int w) -> {
+                .setPositiveButton(android.R.string.ok, (DialogInterface d, int w) -> {
                     double nv;
                     double nmin;
                     double nmax;
@@ -173,7 +174,7 @@ public final class SliderRow extends LinearLayout {
                     seek.setProgress(valueToProgress(slider, slider.value));
                     l.onValueChanged();
                 })
-                .setNegativeButton("Cancel", null)
+                .setNegativeButton(android.R.string.cancel, null)
                 .show();
     }
 

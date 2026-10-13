@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="app_name">Arcane Arithmetic</string>
+
     <!-- Activity titles -->
     <string name="title_base_n">BASE-N</string>
     <string name="title_complex">COMPLEX</string>
@@ -14,10 +16,37 @@
 
     <!-- Shared -->
     <string name="error_message">Error: %1$s</string>
+    <string name="action_ok">OK</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_close">Close</string>
+    <string name="action_clear">Clear</string>
+    <string name="action_set">Set</string>
+    <string name="action_solve">Solve</string>
+    <string name="action_convert">Convert</string>
+    <string name="action_evaluate">Evaluate</string>
+
+    <!-- Main dialogs -->
+    <string name="history_title">HISTORY</string>
+    <string name="mode_title">MODE</string>
+    <string name="setup_title">SETUP</string>
+    <string name="constants_title">CONSTANTS</string>
+    <string name="unit_conversion_title">UNIT CONVERSION</string>
+    <string name="steps_title">TALES STEP-BY-STEP</string>
+    <string name="solution_title">SOLUTION</string>
+    <string name="steps_category">Problem class</string>
+    <string name="steps_answer">Answer: %1$s</string>
+    <string name="steps_none_complex">none (complex)</string>
+    <string name="hint_history_cleared">History cleared</string>
+    <string name="hint_cannot_solve">Cannot solve: %1$s</string>
+    <string name="unit_category">Category</string>
+    <string name="unit_from">From</string>
+    <string name="unit_to">To</string>
+    <string name="unit_value">Value</string>
 
     <!-- Distribution -->
     <string name="dist_pdf">PDF / value</string>
     <string name="dist_cdf">CDF / cumulative</string>
+    <string name="dist_value_hint">value</string>
 
     <!-- Equation -->
     <string name="eq_solution">Solution: %1$s</string>
@@ -25,6 +54,14 @@
 
     <!-- Graph -->
     <string name="graph_sliders_title">Sliders (constant \u2192 drag)</string>
+    <string name="graph_drag_zoom">Drag a rectangle to zoom</string>
+    <string name="graph_add_plot_first">Add a y=f(x) plot first</string>
+    <string name="graph_exported">Saved %1$s to Pictures</string>
+    <string name="graph_export_failed">Export failed: %1$s</string>
+    <string name="graph_share">Share graph</string>
+    <string name="graph_table_title">TABLE</string>
+    <string name="graph_analysis_title">ANALYSIS</string>
+    <string name="slider_title">SLIDER \u2014 %1$s</string>
 
     <!-- Main -->
     <string name="status_line">%1$s  digits %2$d  %3$s%4$s%5$s</string>
@@ -46,11 +83,23 @@
     <!-- Table -->
     <string name="table_generate">Generate</string>
 
+    <!-- Complex -->
+    <string name="complex_hint">e.g. (2+3i)*(1-i)</string>
+
+    <!-- Matrix -->
+    <string name="matrix_power_hint">power (for A^n)</string>
+
     <!-- Variables -->
     <string name="vars_subtitle">Tap a row to edit; long-press to clear.</string>
     <string name="vars_clear_all">Clear all variables</string>
     <string name="vars_edit">Edit</string>
     <string name="vars_saved_session">Saved session data</string>
+    <string name="vars_edit_hint" tools:ignore="TypographyFractions">value or expression e.g. 5, 3/4, ans*2</string>
+    <string name="vars_title">VARIABLE \u2014 %1$s</string>
+    <string name="vars_clear_title">CLEAR VARIABLES</string>
+    <string name="vars_clear_message">Reset Ans, PreAns and A..F / X / Y / M?</string>
+    <string name="vars_cleared">Cleared %1$s</string>
+    <string name="vars_cannot_set">Cannot set %1$s: %2$s</string>
 
     <!-- Vector -->
     <string name="vector_angle">angle(A, B)</string>

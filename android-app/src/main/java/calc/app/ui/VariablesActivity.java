@@ -129,7 +129,7 @@ public class VariablesActivity extends BaseActivity {
         row.setLongClickable(true);
         row.setOnLongClickListener(v -> {
             clearValue(name);
-            toast("Cleared " + name);
+            toast(getString(R.string.vars_cleared, name));
             return true;
         });
         row.setContentDescription(name + " = "
@@ -185,17 +185,17 @@ public class VariablesActivity extends BaseActivity {
     private void editDialog(String name, Number current) {
         EditText in = new EditText(this);
         in.setText(current == null ? "" : format(current));
-        in.setHint("value or expression e.g. 5, 3/4, ans*2");
+        in.setHint(R.string.vars_edit_hint);
         in.setHintTextColor(Palette.subtext0);
         in.setTextColor(Palette.text);
         in.setTypeface(Typeface.MONOSPACE);
         in.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         String msg = name + (current == null ? "  (unset)" : "  =  " + format(current));
         new AlertDialog.Builder(this)
-                .setTitle("VARIABLE \u2014 " + name)
+                .setTitle(getString(R.string.vars_title, name))
                 .setMessage(msg)
                 .setView(in)
-                .setPositiveButton("Set", (DialogInterface d, int which) -> {
+                .setPositiveButton(R.string.action_set, (DialogInterface d, int which) -> {
                     String text = in.getText().toString().trim();
                     if (text.isEmpty()) {
                         clearValue(name);
@@ -204,11 +204,11 @@ public class VariablesActivity extends BaseActivity {
                     }
                     rebuildList();
                 })
-                .setNegativeButton("Clear", (DialogInterface d, int which) -> {
+                .setNegativeButton(R.string.action_clear, (DialogInterface d, int which) -> {
                     clearValue(name);
                     rebuildList();
                 })
-                .setNeutralButton("Cancel", null)
+                .setNeutralButton(R.string.action_cancel, null)
                 .show();
     }
 
@@ -219,8 +219,8 @@ public class VariablesActivity extends BaseActivity {
             settings.persistEnvironment(env);
             toast(name + " = " + format(n));
         } catch (CalcException e) {
-            toast("Cannot set " + name + ": "
-                    + (e.getMessage() == null ? "Syntax ERROR" : e.getMessage()));
+            toast(getString(R.string.vars_cannot_set, name,
+                    e.getMessage() == null ? "Syntax ERROR" : e.getMessage()));
         }
     }
 
@@ -236,9 +236,9 @@ public class VariablesActivity extends BaseActivity {
 
     private void confirmClearAll() {
         new AlertDialog.Builder(this)
-                .setTitle("CLEAR VARIABLES")
-                .setMessage("Reset Ans, PreAns and A..F / X / Y / M?")
-                .setPositiveButton("Clear", (DialogInterface d, int which) -> {
+                .setTitle(R.string.vars_clear_title)
+                .setMessage(R.string.vars_clear_message)
+                .setPositiveButton(R.string.action_clear, (DialogInterface d, int which) -> {
                     env.set("ans", null);
                     env.set("preans", null);
                     for (String slot : SLOTS) {
@@ -247,7 +247,7 @@ public class VariablesActivity extends BaseActivity {
                     settings.persistEnvironment(env);
                     rebuildList();
                 })
-                .setNegativeButton("Cancel", null)
+                .setNegativeButton(R.string.action_cancel, null)
                 .show();
     }
 

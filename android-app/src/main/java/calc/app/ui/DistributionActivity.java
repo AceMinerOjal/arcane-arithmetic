@@ -81,7 +81,7 @@ public class DistributionActivity extends BaseActivity {
             l.setTextColor(Palette.subtext1);
             l.setPadding(0, dp(10), 0, dp(2));
             EditText e = new EditText(this);
-            e.setHint("value");
+            e.setHint(R.string.dist_value_hint);
             e.setHintTextColor(Palette.subtext0);
             e.setTextColor(Palette.text);
             e.setInputType(InputType.TYPE_CLASS_TEXT);
