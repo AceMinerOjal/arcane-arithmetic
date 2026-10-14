@@ -86,7 +86,9 @@ public class GraphView extends View {
             label.setColor(Palette.subtext0);
             label.setTextSize(11 * getResources().getDisplayMetrics().scaledDensity);
             trace.setColor(Palette.text);
+            trace.setStyle(Paint.Style.STROKE);
             trace.setStrokeWidth(dp * 1.4f);
+            line.setStyle(Paint.Style.STROKE);
             line.setStrokeWidth(dp * 2.2f);
             line.setStrokeCap(Paint.Cap.ROUND);
             line.setStrokeJoin(Paint.Join.ROUND);
