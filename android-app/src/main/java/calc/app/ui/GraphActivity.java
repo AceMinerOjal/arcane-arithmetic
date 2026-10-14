@@ -111,9 +111,13 @@ public class GraphActivity extends BaseActivity {
         commandPreview = new MathText(this);
         commandPreview.setTextColor(Palette.subtext1);
         commandPreview.setTextSizeSp(18f);
+        commandPreview.setContentDescription("No equation");
         panel.addView(commandPreview);
-        command.addTextChangedListener(Ui.watcher(
-                () -> commandPreview.setMath(command.getText().toString())));
+        command.addTextChangedListener(Ui.watcher(() -> {
+            String s = command.getText().toString();
+            commandPreview.setMath(s);
+            commandPreview.setContentDescription(s.isEmpty() ? "No equation" : "Preview " + s);
+        }));
 
         keypad = new MathKeypad(this, this::insertCommand);
         keypad.setVisibility(View.GONE);

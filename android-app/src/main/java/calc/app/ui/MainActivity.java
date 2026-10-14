@@ -29,6 +29,7 @@ import calc.app.keyboard.KeyFace;
 import calc.app.keyboard.KeySpec;
 import calc.app.keyboard.KeypadFamily;
 import calc.app.keyboard.Keys;
+import calc.app.view.MathText;
 import calc.app.view.MathView;
 import calc.app.view.Palette;
 import calc.engine.Angles;
@@ -74,7 +75,7 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
 
     private LinearLayout keypad;
     private MathView exprLine;
-    private MathView resultLine;
+    private MathText resultLine;
     private TextView hintLine;
     private TextView statusLine;
     private Button shiftBtn;
@@ -569,7 +570,7 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
             if (lastResult != null) {
                 showResultLine(format(lastResult), Palette.text);
             } else {
-                resultLine.setContent(DisplayBuilder.build(""), -1, 0);
+                resultLine.setMath("");
             }
             return;
         }
@@ -580,16 +581,17 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
             if (lastResult != null && showResult) {
                 showResultLine(format(lastResult), Palette.subtext1);
             } else {
-                resultLine.setContent(DisplayBuilder.build(""), -1, 0);
+                resultLine.setMath("");
             }
         }
     }
 
     private void showResultLine(String value, int color) {
-        String linear = "= " + value.replace("×10^", "E");
+        // Typeset through the central math engine; keep the ×10^ form so the
+        // power renders as a real superscript instead of a literal "E".
         resultLine.setTextColor(color);
         resultLine.setContentDescription("Result " + value);
-        resultLine.setContent(DisplayBuilder.build(linear), -1, linear.length());
+        resultLine.setMath("= " + value);
     }
 
     private void refreshResult() {

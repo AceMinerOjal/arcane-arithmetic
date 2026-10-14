@@ -33,7 +33,7 @@
             android:layout_height="wrap_content"
             android:minHeight="40dp" />
 
-        <calc.app.view.MathView
+        <calc.app.view.MathText
             android:id="@+id/result_line"
             android:layout_width="match_parent"
             android:layout_height="0dp"

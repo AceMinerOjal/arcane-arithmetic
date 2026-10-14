@@ -1,0 +1,132 @@
+package calc.engine.display.math;
+
+import calc.engine.display.DisplayNode;
+import calc.math.MathNode;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Converts {@link DisplayNode} trees (the caret-aware display model) to
+ * {@link MathNode} trees that can be laid out by {@link calc.math.MathLayout}.
+ * Source indices are preserved via {@link MathNode.Span} wrappers so a caret
+ * mapper can recover structural positions later.
+ */
+public final class DisplayToMath {
+
+    private DisplayToMath() {
+    }
+
+    public static MathNode convert(DisplayNode node) {
+        if (node == null) {
+            return new MathNode.Row(List.of());
+        }
+        if (node instanceof DisplayNode.Text t) {
+            return new MathNode.Span(textNode(t), t.start(), t.end());
+        }
+        if (node instanceof DisplayNode.Row r) {
+            List<MathNode> items = new ArrayList<>();
+            for (DisplayNode p : r.parts()) {
+                items.add(convert(p));
+            }
+            MathNode body = items.isEmpty() ? new MathNode.Row(List.of())
+                    : (items.size() == 1 ? items.get(0) : new MathNode.Row(items));
+            return new MathNode.Span(body, node.start(), node.end());
+        }
+        if (node instanceof DisplayNode.Group g) {
+            MathNode body = new MathNode.Fenced("(", ")", convert(g.inner()));
+            return new MathNode.Span(body, g.start(), g.end());
+        }
+        if (node instanceof DisplayNode.Delimited d) {
+            MathNode body = new MathNode.Fenced(d.mark(), d.mark(), convert(d.inner()));
+            return new MathNode.Span(body, d.start(), d.end());
+        }
+        if (node instanceof DisplayNode.Sub s) {
+            MathNode body = new MathNode.Script(convert(s.base()), convert(s.index()), null);
+            return new MathNode.Span(body, node.start(), node.end());
+        }
+        if (node instanceof DisplayNode.Frac f) {
+            MathNode body = new MathNode.Fraction(convert(f.numerator()), convert(f.denominator()));
+            return new MathNode.Span(body, node.start(), node.end());
+        }
+        if (node instanceof DisplayNode.Root r) {
+            MathNode body = new MathNode.Radical(r.index() == null ? null : convert(r.index()),
+                    convert(r.radicand()));
+            return new MathNode.Span(body, r.start(), r.end());
+        }
+        if (node instanceof DisplayNode.Pow pw) {
+            MathNode body = new MathNode.Script(convert(pw.base()), null, convert(pw.exponent()));
+            return new MathNode.Span(body, node.start(), node.end());
+        }
+        if (node instanceof DisplayNode.Sci sc) {
+            List<MathNode> items = new ArrayList<>();
+            items.add(convert(sc.mantissa()));
+            items.add(MathNode.Atom.of("\u00d7", MathNode.Kind.OP));
+            items.add(MathNode.Atom.of("10", MathNode.Kind.NUM));
+            items.add(new MathNode.Script(MathNode.Atom.of("", MathNode.Kind.SPACE), null,
+                    convert(sc.exponent())));
+            return new MathNode.Span(new MathNode.Row(items), node.start(), node.end());
+        }
+        if (node instanceof DisplayNode.BigOp b) {
+            boolean limits = "sum".equals(b.name()) || "prod".equals(b.name())
+                    || "integral".equals(b.name());
+            List<DisplayNode> args = b.args();
+            MathNode sub = null;
+            MathNode sup = null;
+            if (args.size() >= 4) {
+                sub = convert(args.get(2));
+                sup = convert(args.get(3));
+            } else if (args.size() == 3) {
+                sub = convert(args.get(1));
+                sup = convert(args.get(2));
+            }
+            MathNode op = new MathNode.BigOp(b.glyph(), sub, sup, limits);
+            MathNode body = args.isEmpty() ? op
+                    : new MathNode.Row(List.of(op, convert(args.get(0))));
+            return new MathNode.Span(body, b.start(), b.end());
+        }
+        return new MathNode.Row(List.of());
+    }
+
+    /** Splits a literal run into numeric/identifier/operator atoms. */
+    private static MathNode textNode(DisplayNode.Text t) {
+        String txt = t.text();
+        if (txt.isEmpty()) {
+            return MathNode.Atom.of("", MathNode.Kind.SPACE);
+        }
+        List<MathNode> parts = new ArrayList<>();
+        int i = 0;
+        while (i < txt.length()) {
+            char c = txt.charAt(i);
+            if (Character.isDigit(c) || c == '.') {
+                int j = i;
+                while (j < txt.length() && (Character.isDigit(txt.charAt(j)) || txt.charAt(j) == '.')) {
+                    j++;
+                }
+                parts.add(MathNode.Atom.of(txt.substring(i, j), MathNode.Kind.NUM));
+                i = j;
+            } else if (Character.isLetter(c)) {
+                int j = i;
+                while (j < txt.length() && Character.isLetter(txt.charAt(j))) {
+                    j++;
+                }
+                // A multi-letter run reads as a product of variables.
+                for (int k = i; k < j; k++) {
+                    parts.add(MathNode.Atom.of(String.valueOf(txt.charAt(k)), MathNode.Kind.IDENT));
+                }
+                i = j;
+            } else {
+                MathNode.Kind k = isRel(c) ? MathNode.Kind.REL
+                        : (c == ',' || c == ';') ? MathNode.Kind.PUNCT : MathNode.Kind.OP;
+                parts.add(MathNode.Atom.of(String.valueOf(c), k));
+                i++;
+            }
+        }
+        return parts.size() == 1 ? parts.get(0) : new MathNode.Row(parts);
+    }
+
+    private static boolean isRel(char c) {
+        return c == '=' || c == '<' || c == '>' || c == '\u2260' || c == '\u2264'
+                || c == '\u2265' || c == '\u2248';
+    }
+}

@@ -77,4 +77,8 @@ public sealed interface MathNode {
     /** Overrides the script size/roman setting for a subtree (e.g. {@code \text}). */
     record Styled(MathNode body, double sizeScale, boolean roman) implements MathNode {
     }
+
+    /** Attaches source indices from the display tree to a math node. */
+    record Span(MathNode body, int start, int end) implements MathNode {
+    }
 }

@@ -95,12 +95,14 @@ public final class PlotRow extends LinearLayout {
         final MathText previewView = new MathText(c);
         input.addTextChangedListener(Ui.watcher(() -> {
             previewView.setMath(text());
+            previewView.setContentDescription(textDesc());
             l.onChanged();
         }));
         addView(input);
         previewView.setTextColor(Palette.subtext1);
         previewView.setTextSizeSp(16f);
         previewView.setMath(raw == null ? "" : raw);
+        previewView.setContentDescription(textDesc());
         addView(previewView);
         this.preview = previewView;
     }
@@ -117,11 +119,17 @@ public final class PlotRow extends LinearLayout {
         input.setText(t == null ? "" : t);
         if (preview != null) {
             preview.setMath(t == null ? "" : t);
+            preview.setContentDescription(textDesc());
         }
     }
 
     public String text() {
         return input.getText().toString();
+    }
+
+    private String textDesc() {
+        String t = text();
+        return t.isEmpty() ? "Plot preview empty" : "Plot preview " + t;
     }
 
     public void setKind(String kind) {

@@ -59,6 +59,9 @@ public final class MathLayout {
         if (n instanceof MathNode.Styled st) {
             return node(st.body(), size * st.sizeScale());
         }
+        if (n instanceof MathNode.Span sp) {
+            return node(sp.body(), size);
+        }
         return Box.glyph("", size, true, m);
     }
 
