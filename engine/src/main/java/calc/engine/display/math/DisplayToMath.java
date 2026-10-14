@@ -88,9 +88,10 @@ public final class DisplayToMath {
         return new MathNode.Row(List.of());
     }
 
-    /** Splits a literal run into numeric/identifier/operator atoms. */
+    /** Splits a literal run into numeric/identifier/operator atoms, each spanned. */
     private static MathNode textNode(DisplayNode.Text t) {
         String txt = t.text();
+        int base = t.start();
         if (txt.isEmpty()) {
             return MathNode.Atom.of("", MathNode.Kind.SPACE);
         }
@@ -103,22 +104,27 @@ public final class DisplayToMath {
                 while (j < txt.length() && (Character.isDigit(txt.charAt(j)) || txt.charAt(j) == '.')) {
                     j++;
                 }
-                parts.add(MathNode.Atom.of(txt.substring(i, j), MathNode.Kind.NUM));
+                parts.add(new MathNode.Span(
+                        MathNode.Atom.of(txt.substring(i, j), MathNode.Kind.NUM), base + i, base + j));
                 i = j;
             } else if (Character.isLetter(c)) {
                 int j = i;
                 while (j < txt.length() && Character.isLetter(txt.charAt(j))) {
                     j++;
                 }
-                // A multi-letter run reads as a product of variables.
+                // A multi-letter run reads as a product of variables; keep a
+                // one-character span on each so the caret can sit between them.
                 for (int k = i; k < j; k++) {
-                    parts.add(MathNode.Atom.of(String.valueOf(txt.charAt(k)), MathNode.Kind.IDENT));
+                    parts.add(new MathNode.Span(
+                            MathNode.Atom.of(String.valueOf(txt.charAt(k)), MathNode.Kind.IDENT),
+                            base + k, base + k + 1));
                 }
                 i = j;
             } else {
                 MathNode.Kind k = isRel(c) ? MathNode.Kind.REL
                         : (c == ',' || c == ';') ? MathNode.Kind.PUNCT : MathNode.Kind.OP;
-                parts.add(MathNode.Atom.of(String.valueOf(c), k));
+                parts.add(new MathNode.Span(
+                        MathNode.Atom.of(String.valueOf(c), k), base + i, base + i + 1));
                 i++;
             }
         }

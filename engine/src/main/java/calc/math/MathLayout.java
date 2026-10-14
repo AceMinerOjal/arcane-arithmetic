@@ -67,7 +67,12 @@ public final class MathLayout {
             return node(st.body(), size * st.sizeScale());
         }
         if (n instanceof MathNode.Span sp) {
-            return node(sp.body(), size);
+            Box b = node(sp.body(), size);
+            if (b.start < 0) {
+                b.start = sp.start();
+                b.end = sp.end();
+            }
+            return b;
         }
         return Box.glyph("", size, true, m);
     }

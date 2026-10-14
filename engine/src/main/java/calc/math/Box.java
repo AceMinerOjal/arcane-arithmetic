@@ -36,6 +36,9 @@ public final class Box {
     public double depth;
     public double x;
     public double y;
+    /** Source range {@code [start,end)} this box came from, or {@code -1} if none. */
+    public int start = -1;
+    public int end = -1;
     public final List<Box> children = new ArrayList<>();
 
     private Box(Kind kind) {
