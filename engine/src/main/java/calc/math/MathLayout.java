@@ -1,6 +1,7 @@
 package calc.math;
 
 import java.util.List;
+import java.util.Set;
 
 /**
  * Lays out a {@link MathNode} tree into positioned {@link Box}es, following the
@@ -16,9 +17,15 @@ public final class MathLayout {
     private static final double FRAC_PAD = 0.14;
     private static final double SUP_SHIFT = 0.45;
     private static final double SUB_SHIFT = 0.22;
-    private static final double MED = 0.2;
-    private static final double THIN = 0.1;
+    /** TeX inter-atom spaces: thin 1/6 em, medium 2/9 em, thick 5/18 em. */
+    private static final double THIN = 1.0 / 6.0;
+    private static final double MED = 2.0 / 9.0;
+    private static final double THICK = 5.0 / 18.0;
     private static final double BIG_SCALE = 1.5;
+
+    /** Binary operators that take medium space on both sides (TeX "bin" class). */
+    private static final Set<String> BINARY_OPS = Set.of(
+            "+", "-", "\u00b1", "\u2213", "\u00d7", "\u00f7", "\u22c5", "\u00b7");
 
     private final Metrics m;
 
@@ -79,22 +86,33 @@ public final class MathLayout {
         Box box = Box.container();
         double x = 0;
         MathNode prev = null;
+        boolean prevOperand = false;
+        boolean prevBinary = false;
         for (MathNode item : items) {
-            Box b = node(item, size);
+            // An operator is binary only when a left operand precedes it; at the
+            // start of a row (or after another operator) it is a unary sign.
+            boolean binary = isBinaryOp(item) && prevOperand;
             if (prev != null) {
-                x += spaceBetween(prev, item, size);
+                x += spaceBetween(prev, item, size, prevBinary, binary);
             }
+            Box b = node(item, size);
             box.add(b, x, 0);
             x += b.width;
             prev = item;
+            prevBinary = binary;
+            prevOperand = isOperand(item);
         }
         box.width = x;
         return box.boundsFromChildren();
     }
 
-    /** Thin/medium spacing around operators, relations and punctuation. */
-    private static double spaceBetween(MathNode a, MathNode b, double size) {
+    /** TeX inter-atom spacing: thick around relations, medium around binary operators. */
+    private static double spaceBetween(MathNode a, MathNode b, double size,
+                                       boolean aBinary, boolean bBinary) {
         if (isRel(a) || isRel(b)) {
+            return THICK * size;
+        }
+        if (aBinary || bBinary) {
             return MED * size;
         }
         if (isPunct(a) || isPunct(b)) {
@@ -109,6 +127,25 @@ public final class MathLayout {
 
     private static boolean isPunct(MathNode n) {
         return n instanceof MathNode.Atom a && a.kind() == MathNode.Kind.PUNCT;
+    }
+
+    private static boolean isBinaryOp(MathNode n) {
+        return n instanceof MathNode.Atom a && a.kind() == MathNode.Kind.OP
+                && BINARY_OPS.contains(a.text());
+    }
+
+    /** Whether a node can end a left operand, so a following operator is binary. */
+    private static boolean isOperand(MathNode n) {
+        if (n instanceof MathNode.Span s) {
+            return isOperand(s.body());
+        }
+        if (n instanceof MathNode.Atom a) {
+            return switch (a.kind()) {
+                case OP, REL, PUNCT, SPACE -> false;
+                default -> true;
+            };
+        }
+        return true;
     }
 
     private Box fraction(MathNode.Fraction f, double size) {

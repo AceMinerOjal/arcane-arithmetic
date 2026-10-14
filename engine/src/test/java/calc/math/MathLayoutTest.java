@@ -173,4 +173,21 @@ class MathLayoutTest {
         Box b = layoutRow("");
         assertEquals(0.0, b.width, 1e-9);
     }
+
+    @Test
+    void spacesBinaryOperatorsAndRelations() {
+        double tight = layoutRow("12").width;
+        double binary = layoutRow("1+2").width;
+        double relation = layoutRow("1=2").width;
+        double unary = layoutRow("-2").width;
+        assertTrue(binary > tight, "binary + should add medium space");
+        assertTrue(relation > binary, "relations are spaced wider than binary operators");
+        assertEquals(tight, unary, 1e-9, "a leading unary sign stays tight");
+    }
+
+    @Test
+    void doesNotSpaceOrdinarySlashLikeABinaryOperator() {
+        // '/' is TeX-ordinary, so "a/b" is tighter than "a+b".
+        assertTrue(layoutRow("a/b").width < layoutRow("a+b").width);
+    }
 }
