@@ -1,6 +1,7 @@
 package calc.app.graph;
 
 import calc.engine.Environment;
+import calc.graph.Conic;
 import calc.graph.Expression;
 import calc.graph.Relations;
 
@@ -21,8 +22,13 @@ public final class SeriesFactory {
                             new Expression(in.a(), env), null, false, "y=" + in.a());
                 }
                 case IMPLICIT -> {
+                    Expression g = Relations.implicit(in.a(), env);
+                    // Detection writes X/Y; run it against a throwaway copy so the
+                    // shared environment is untouched (workers copy it anyway, but
+                    // the UI thread owns it and must not see stray bindings).
+                    Conic conic = Conic.detect(g.forEnv(env.copy()));
                     return new GraphSeries(GraphSeries.Kind.IMPLICIT, color,
-                            Relations.implicit(in.a(), env), null, false, in.a());
+                            g, null, false, in.a(), conic);
                 }
                 case INEQUALITY -> {
                     Relations.Relation rel = Relations.relation(in.a(), env);

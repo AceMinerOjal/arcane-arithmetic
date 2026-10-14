@@ -314,6 +314,114 @@ class GraphTest {
     }
 
     @Test
+    void conicDetectsCircle() {
+        Environment env = new Environment();
+        Conic conic = Conic.detect(Relations.implicit("x^2+y^2=9", env));
+        assertNotNull(conic);
+        assertEquals(Conic.Type.CIRCLE, conic.type());
+        assertEquals(0.0, conic.centerX(), 1e-9);
+        assertEquals(0.0, conic.centerY(), 1e-9);
+        assertEquals(3.0, conic.radius(), 1e-9);
+    }
+
+    @Test
+    void conicDetectsOffCentreCircle() {
+        Environment env = new Environment();
+        Conic conic = Conic.detect(Relations.implicit("(x-2)^2+(y+1)^2=5", env));
+        assertNotNull(conic);
+        assertEquals(Conic.Type.CIRCLE, conic.type());
+        assertEquals(2.0, conic.centerX(), 1e-9);
+        assertEquals(-1.0, conic.centerY(), 1e-9);
+        assertEquals(Math.sqrt(5), conic.radius(), 1e-9);
+    }
+
+    @Test
+    void conicDetectsEllipse() {
+        Environment env = new Environment();
+        Conic conic = Conic.detect(Relations.implicit("x^2/9+y^2/4=1", env));
+        assertNotNull(conic);
+        assertEquals(Conic.Type.ELLIPSE, conic.type());
+        // Semi-axes are 3 and 2 (order may swap with the eigenvector pairing);
+        // every sampled point must nevertheless satisfy the equation.
+        GraphWindow w = new GraphWindow(-5, 5, -5, 5);
+        List<Sampler.Segment> segs = conic.sample(w, 800, 800);
+        assertEquals(1, segs.size());
+        for (Sampler.Segment s : segs) {
+            for (int i = 0; i < s.size(); i++) {
+                double x = s.xs()[i];
+                double y = s.ys()[i];
+                assertEquals(1.0, x * x / 9 + y * y / 4, 1e-9);
+            }
+        }
+    }
+
+    @Test
+    void conicDetectsHyperbola() {
+        Environment env = new Environment();
+        Conic conic = Conic.detect(Relations.implicit("x^2-y^2=1", env));
+        assertNotNull(conic);
+        assertEquals(Conic.Type.HYPERBOLA, conic.type());
+        GraphWindow w = new GraphWindow(-5, 5, -5, 5);
+        List<Sampler.Segment> segs = conic.sample(w, 800, 800);
+        assertEquals(2, segs.size(), "two branches");
+        for (Sampler.Segment s : segs) {
+            for (int i = 0; i < s.size(); i++) {
+                double x = s.xs()[i];
+                double y = s.ys()[i];
+                assertEquals(1.0, x * x - y * y, 1e-6);
+            }
+        }
+    }
+
+    @Test
+    void conicDetectsRotatedHyperbola() {
+        Environment env = new Environment();
+        // x*y = 1 is a rectangular hyperbola about y = x.
+        Conic conic = Conic.detect(Relations.implicit("x*y=1", env));
+        assertNotNull(conic);
+        assertEquals(Conic.Type.HYPERBOLA, conic.type());
+        GraphWindow w = new GraphWindow(-5, 5, -5, 5);
+        for (Sampler.Segment s : conic.sample(w, 800, 800)) {
+            for (int i = 0; i < s.size(); i++) {
+                assertEquals(1.0, s.xs()[i] * s.ys()[i], 1e-6);
+            }
+        }
+    }
+
+    @Test
+    void conicRejectsHigherDegreeAndNonPolynomial() {
+        Environment env = new Environment();
+        env.set("a", new calc.engine.Decimal(2));
+        // Heart curve: cubic, must not be mistaken for a conic.
+        assertNull(Conic.detect(
+                Relations.implicit("(x^2+y^2-a^2)^3-ax^2y^3=0", env)));
+        // Transcendental relation.
+        assertNull(Conic.detect(Relations.implicit("sin(x)=y", env)));
+        // Degenerate: a single point (x^2+y^2=0) and a line pair (x^2-y^2=0).
+        assertNull(Conic.detect(Relations.implicit("x^2+y^2=0", env)));
+        assertNull(Conic.detect(Relations.implicit("x^2-y^2=0", env)));
+        // Parabola: left to marching squares for now.
+        assertNull(Conic.detect(Relations.implicit("y^2=x", env)));
+    }
+
+    @Test
+    void conicSampleMatchesEquationAtEveryPoint() {
+        Environment env = new Environment();
+        Conic circle = Conic.detect(Relations.implicit("x^2+y^2=9", env));
+        GraphWindow w = new GraphWindow(-10, 10, -10, 10);
+        List<Sampler.Segment> segs = circle.sample(w, 1080, 1080);
+        assertEquals(1, segs.size());
+        Sampler.Segment s = segs.get(0);
+        assertTrue(s.size() > 50);
+        for (int i = 0; i < s.size(); i++) {
+            assertEquals(9.0, s.xs()[i] * s.xs()[i] + s.ys()[i] * s.ys()[i], 1e-9);
+        }
+        // Closed loop: first and last points coincide.
+        assertEquals(s.xs()[0], s.xs()[s.size() - 1], 1e-12);
+        assertEquals(s.ys()[0], s.ys()[s.size() - 1], 1e-12);
+    }
+
+    @Test
     void plotPathClipsToViewportMargin() {
         GraphWindow w = new GraphWindow(-5, 5, -5, 5);
         Sampler.Segment seg = new Sampler.Segment(

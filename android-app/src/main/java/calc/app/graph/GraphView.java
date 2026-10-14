@@ -355,10 +355,11 @@ public class GraphView extends View {
         final int depth = implicitDepth(w, base);
 
         // Heavy series (implicit / inequality) split their rows across the pool;
-        // the cheap per-column / per-parameter kinds run whole on one worker.
+        // the cheap per-column / per-parameter kinds run whole on one worker, and
+        // a recognised conic is closed-form so it needs no grid at all.
         int heavy = 0;
         for (GraphSeries s : snap) {
-            if (s.kind == GraphSeries.Kind.IMPLICIT || s.kind == GraphSeries.Kind.INEQUALITY) {
+            if (isHeavy(s)) {
                 heavy++;
             }
         }
@@ -367,8 +368,7 @@ public class GraphView extends View {
         List<Tile> tiles = new ArrayList<>();
         for (int si = 0; si < snap.size(); si++) {
             GraphSeries s = snap.get(si);
-            int n = (s.kind == GraphSeries.Kind.IMPLICIT
-                    || s.kind == GraphSeries.Kind.INEQUALITY) ? rowTiles : 1;
+            int n = isHeavy(s) ? rowTiles : 1;
             for (int t = 0; t < n; t++) {
                 tiles.add(new Tile(s, si, t, n));
             }
@@ -416,6 +416,17 @@ public class GraphView extends View {
         drawState = new DrawState(snap, caches);
         traceValid = trace;
         invalidate();
+    }
+
+    /**
+     * Whether a series benefits from being split into row tiles. Implicit and
+     * inequality curves evaluate a whole grid, so they dominate the cost and are
+     * worth spreading across the pool; a recognised conic is closed-form and is
+     * not.
+     */
+    private static boolean isHeavy(GraphSeries s) {
+        return (s.kind == GraphSeries.Kind.IMPLICIT && s.conic == null)
+                || s.kind == GraphSeries.Kind.INEQUALITY;
     }
 
     /** One band/parameter/column piece of a series' sampling work. */
@@ -474,9 +485,14 @@ public class GraphView extends View {
                         r[tile.tile], r[tile.tile + 1], win, w, h, band);
             }
             case IMPLICIT -> {
-                int[] rows = TileSampler.rowBounds(base, tile.tiles);
-                segs = Sampler.implicitBand(s.f1.forEnv(env), win, base, base, depth,
-                        rows[tile.tile], rows[tile.tile + 1]);
+                if (s.conic != null) {
+                    // Closed-form conic: one exact polyline per branch, no grid.
+                    segs = s.conic.sample(win, w, h);
+                } else {
+                    int[] rows = TileSampler.rowBounds(base, tile.tiles);
+                    segs = Sampler.implicitBand(s.f1.forEnv(env), win, base, base, depth,
+                            rows[tile.tile], rows[tile.tile + 1]);
+                }
             }
             case INEQUALITY -> {
                 int[] rows = TileSampler.rowBounds(base, tile.tiles);
