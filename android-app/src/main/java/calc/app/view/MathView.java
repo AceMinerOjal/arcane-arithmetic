@@ -117,7 +117,7 @@ public class MathView extends View {
                 ? getPaddingLeft() + padPx + (available - (float) root.width)
                 : getPaddingLeft() + padPx - scroll;
         float baseline = getPaddingTop() + padPx + (float) root.height;
-        MathRenderer.draw(canvas, root, ox, baseline, paint, emPx, roman, italic);
+        MathRenderer.draw(canvas, root, ox, baseline, paint, roman, italic);
 
         if (caretOn && cursor >= 0 && caret != null) {
             float cx = caret.x(cursor);

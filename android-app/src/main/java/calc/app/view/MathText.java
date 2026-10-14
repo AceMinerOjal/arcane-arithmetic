@@ -90,6 +90,6 @@ public class MathText extends View {
         }
         float x = getPaddingLeft() + padX;
         float baseline = getPaddingTop() + padY + (float) root.height;
-        MathRenderer.draw(canvas, root, x, baseline, paint, emPx, roman, italic);
+        MathRenderer.draw(canvas, root, x, baseline, paint, roman, italic);
     }
 }

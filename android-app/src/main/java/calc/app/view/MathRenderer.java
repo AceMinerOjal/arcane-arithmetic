@@ -13,30 +13,28 @@ import calc.math.Box;
  * any particular {@code View} so the same code renders the calculator, the graph
  * rows and dialogs. Coordinates follow the layout engine: a box's origin is its
  * left baseline, and a child's {@code y} is a baseline shift that grows upward.
+ *
+ * <p>Every box carries its own absolute pixel size ({@link Box#size}), so the
+ * renderer never rescales by an em: a glyph is drawn at exactly that size and
+ * stroke widths are a fraction of it.
  */
 public final class MathRenderer {
 
     private MathRenderer() {
     }
 
-    /**
-     * Draws {@code root} with its origin at {@code (x, baselineY)}.
-     *
-     * @param baseSizePx pixel size of 1 em (layout {@code size} of the root call)
-     */
+    /** Draws {@code root} with its origin at {@code (x, baselineY)}. */
     public static void draw(Canvas canvas, Box root, float x, float baselineY,
-                            Paint paint, float baseSizePx,
-                            Typeface roman, Typeface italic) {
-        drawBox(canvas, root, x, baselineY, paint, baseSizePx, roman, italic, new Path());
+                            Paint paint, Typeface roman, Typeface italic) {
+        drawBox(canvas, root, x, baselineY, paint, roman, italic);
     }
 
     private static void drawBox(Canvas canvas, Box b, float x, float baselineY,
-                                Paint paint, float baseSizePx,
-                                Typeface roman, Typeface italic, Path path) {
+                                Paint paint, Typeface roman, Typeface italic) {
         switch (b.kind) {
             case GLYPH -> {
                 if (!b.glyph.isEmpty()) {
-                    paint.setTextSize((float) (baseSizePx * b.size));
+                    paint.setTextSize((float) b.size);
                     paint.setTypeface(b.roman ? roman : italic);
                     paint.setStyle(Paint.Style.FILL);
                     canvas.drawText(b.glyph, x, baselineY, paint);
@@ -47,21 +45,21 @@ public final class MathRenderer {
                 canvas.drawRect(x, (float) (baselineY - b.ruleH), (float) (x + b.ruleW),
                         baselineY, paint);
             }
-            case DELIM -> drawDelim(canvas, b, x, baselineY, paint, baseSizePx, roman);
-            case RADICAL -> drawRadical(canvas, b, x, baselineY, paint, baseSizePx);
+            case DELIM -> drawDelim(canvas, b, x, baselineY, paint, roman);
+            case RADICAL -> drawRadical(canvas, b, x, baselineY, paint);
             case CONTAINER -> { }
             default -> { }
         }
         for (Box c : b.children) {
             drawBox(canvas, c, (float) (x + c.x), (float) (baselineY - c.y),
-                    paint, baseSizePx, roman, italic, path);
+                    paint, roman, italic);
         }
     }
 
     /** A delimiter stretched vertically to span the box's height + depth. */
     private static void drawDelim(Canvas canvas, Box b, float x, float baselineY,
-                                  Paint paint, float baseSizePx, Typeface roman) {
-        float size = (float) (baseSizePx * b.size);
+                                  Paint paint, Typeface roman) {
+        float size = (float) b.size;
         paint.setTextSize(size);
         paint.setTypeface(roman);
         paint.setStyle(Paint.Style.FILL);
@@ -80,13 +78,13 @@ public final class MathRenderer {
 
     /** The radical sign: a shallow check that rises to meet the overbar. */
     private static void drawRadical(Canvas canvas, Box b, float x, float baselineY,
-                                    Paint paint, float baseSizePx) {
+                                    Paint paint) {
         float w = (float) b.width;
         float top = (float) (baselineY - b.height);
         float bottom = baselineY;
         float h = bottom - top;
         paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(Math.max(1f, baseSizePx * 0.055f));
+        paint.setStrokeWidth(Math.max(1f, (float) b.size * 0.055f));
         paint.setStrokeCap(Paint.Cap.ROUND);
         paint.setStrokeJoin(Paint.Join.ROUND);
         Path p = new Path();
