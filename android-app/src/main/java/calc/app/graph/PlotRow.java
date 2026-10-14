@@ -13,6 +13,7 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import calc.app.view.MathText;
 import calc.app.view.Palette;
 import calc.app.view.Ui;
 
@@ -35,6 +36,7 @@ public final class PlotRow extends LinearLayout {
     private final int colorIndex;
     private final TextView kindLabel;
     private final EditText input;
+    private final MathText preview;
     private boolean visible = true;
 
     public PlotRow(Context c, String raw, int colorIndex, Listener l) {
@@ -90,8 +92,17 @@ public final class PlotRow extends LinearLayout {
         input.setContentDescription("Plot expression");
         input.setHint(HINT);
         input.setText(raw);
-        input.addTextChangedListener(Ui.watcher(l::onChanged));
+        final MathText previewView = new MathText(c);
+        input.addTextChangedListener(Ui.watcher(() -> {
+            previewView.setMath(text());
+            l.onChanged();
+        }));
         addView(input);
+        previewView.setTextColor(Palette.subtext1);
+        previewView.setTextSizeSp(16f);
+        previewView.setMath(raw == null ? "" : raw);
+        addView(previewView);
+        this.preview = previewView;
     }
 
     public int colorIndex() {
@@ -104,6 +115,9 @@ public final class PlotRow extends LinearLayout {
 
     public void setText(String t) {
         input.setText(t == null ? "" : t);
+        if (preview != null) {
+            preview.setMath(t == null ? "" : t);
+        }
     }
 
     public String text() {

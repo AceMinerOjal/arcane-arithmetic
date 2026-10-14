@@ -31,6 +31,8 @@ import calc.app.graph.PlotPalette;
 import calc.app.graph.PlotRow;
 import calc.app.graph.SeriesFactory;
 import calc.app.graph.SliderRow;
+import calc.app.view.MathKeypad;
+import calc.app.view.MathText;
 import calc.app.view.Palette;
 import calc.app.view.Ui;
 import calc.engine.Angles;
@@ -67,6 +69,8 @@ public class GraphActivity extends BaseActivity {
     private LinearLayout root;
     private boolean recompiling;
     private EditText command;
+    private MathText commandPreview;
+    private MathKeypad keypad;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -103,6 +107,17 @@ public class GraphActivity extends BaseActivity {
         panel.addView(plotRows);
 
         panel.addView(commandBar());
+
+        commandPreview = new MathText(this);
+        commandPreview.setTextColor(Palette.subtext1);
+        commandPreview.setTextSizeSp(18f);
+        panel.addView(commandPreview);
+        command.addTextChangedListener(Ui.watcher(
+                () -> commandPreview.setMath(command.getText().toString())));
+
+        keypad = new MathKeypad(this, this::insertCommand);
+        keypad.setVisibility(View.GONE);
+        panel.addView(keypad);
 
         slidersTitle = new TextView(this);
         slidersTitle.setText(R.string.graph_sliders_title);
@@ -301,7 +316,30 @@ public class GraphActivity extends BaseActivity {
         graph.setMinHeight(dp(48));
         graph.setOnClickListener(v -> addFromCommand());
         bar.addView(graph);
+
+        Button keys = new Button(this);
+        keys.setText("\u2328");
+        keys.setContentDescription("Math keypad");
+        keys.setAllCaps(false);
+        keys.setMinWidth(0);
+        keys.setMinHeight(dp(48));
+        keys.setOnClickListener(v -> keypad.setVisibility(
+                keypad.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
+        bar.addView(keys);
         return bar;
+    }
+
+    /** Inserts a math-keypad token at the command caret, then steps back inside. */
+    private void insertCommand(String token, int caretBack) {
+        android.text.Editable e = command.getText();
+        int start = Math.max(0, command.getSelectionStart());
+        int end = Math.max(start, command.getSelectionEnd());
+        if (end > e.length()) {
+            end = e.length();
+        }
+        e.replace(start, end, token);
+        int pos = Math.max(0, Math.min(start + token.length() - caretBack, e.length()));
+        command.setSelection(pos);
     }
 
     private void addFromCommand() {
