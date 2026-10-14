@@ -116,6 +116,25 @@ class GraphTest {
     }
 
     @Test
+    void implicitAvoidsNanPointsAtADomainBoundary() {
+        Environment env = new Environment();
+        // y = sqrt(x) is undefined for x < 0, so cells straddling x = 0 mix NaN
+        // corners with defined ones; no segment endpoint may come out NaN.
+        Expression g = new Expression("y-sqrt(x)", env);
+        GraphWindow w = new GraphWindow(-4, 4, -4, 4);
+        for (int depth : new int[]{0, 3}) {
+            List<Sampler.Segment> segs = Sampler.implicit(g, w, 48, 48, depth);
+            assertFalse(segs.isEmpty(), "curve should still draw for x > 0 (depth " + depth + ")");
+            for (Sampler.Segment s : segs) {
+                for (int i = 0; i < s.size(); i++) {
+                    assertTrue(Double.isFinite(s.xs()[i]), "non-finite x (depth " + depth + ")");
+                    assertTrue(Double.isFinite(s.ys()[i]), "non-finite y (depth " + depth + ")");
+                }
+            }
+        }
+    }
+
+    @Test
     void implicitAdaptiveSubdivisionStaysOnCurveWithinBudget() {
         Environment env = new Environment();
         Expression g = Relations.implicit("x^2+y^2=9", env);
