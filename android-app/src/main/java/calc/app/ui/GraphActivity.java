@@ -498,9 +498,23 @@ public class GraphActivity extends BaseActivity {
         return out;
     }
 
+    /** Implicit/inequality curves, analysed with the implicit curve tools. */
+    private List<GraphSeries> implicitSeries() {
+        List<GraphSeries> out = new ArrayList<>();
+        for (PlotRow row : plots) {
+            GraphSeries s = build(row);
+            if (s != null && (s.kind == GraphSeries.Kind.IMPLICIT
+                    || s.kind == GraphSeries.Kind.INEQUALITY)) {
+                out.add(s);
+            }
+        }
+        return out;
+    }
+
     private void showAnalysis() {
         final List<GraphSeries> funcs = functionSeries();
-        if (funcs.isEmpty()) {
+        final List<GraphSeries> curves = implicitSeries();
+        if (funcs.isEmpty() && curves.isEmpty()) {
             toast(getString(R.string.graph_add_plot_first));
             return;
         }
@@ -534,12 +548,31 @@ public class GraphActivity extends BaseActivity {
                 }
                 sb.append("\n\n");
             }
+            for (GraphSeries s : curves) {
+                Expression g = s.f1.forEnv(snapshot.copy());
+                sb.append(s.label).append('\n');
+                sb.append("  x-axis roots: ").append(list(Analyzer.implicitRootsOnAxisX(g, w)))
+                        .append('\n');
+                sb.append("  y-axis roots: ").append(list(Analyzer.implicitRootsOnAxisY(g, w)))
+                        .append('\n');
+                sb.append('\n');
+            }
             if (funcs.size() >= 2) {
                 Expression f0 = funcs.get(0).f1.forEnv(snapshot.copy());
                 Expression f1 = funcs.get(1).f1.forEnv(snapshot.copy());
                 List<Double> xs = Analyzer.intersections(f0, f1, w);
                 sb.append("Intersections ").append(funcs.get(0).label).append(" \u2229 ")
-                        .append(funcs.get(1).label).append(": ").append(list(xs));
+                        .append(funcs.get(1).label).append(": ").append(list(xs)).append('\n');
+            }
+            for (int i = 0; i < curves.size(); i++) {
+                for (int j = i + 1; j < curves.size(); j++) {
+                    Expression g1 = curves.get(i).f1.forEnv(snapshot.copy());
+                    Expression g2 = curves.get(j).f1.forEnv(snapshot.copy());
+                    List<Analyzer.Point> pts = Analyzer.curveIntersections(g1, g2, w);
+                    sb.append("Intersections ").append(curves.get(i).label).append(" \u2229 ")
+                            .append(curves.get(j).label).append(": ").append(points(pts))
+                            .append('\n');
+                }
             }
             final String body = sb.toString();
             postUi(() -> dialog(getString(R.string.graph_analysis_title), body));
@@ -719,6 +752,21 @@ public class GraphActivity extends BaseActivity {
                 b.append(", ");
             }
             b.append(trim(xs.get(i)));
+        }
+        return b.toString();
+    }
+
+    private static String points(List<Analyzer.Point> pts) {
+        if (pts.isEmpty()) {
+            return "\u2014";
+        }
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < pts.size(); i++) {
+            if (i > 0) {
+                b.append(", ");
+            }
+            b.append('(').append(trim(pts.get(i).x())).append(", ")
+                    .append(trim(pts.get(i).y())).append(')');
         }
         return b.toString();
     }

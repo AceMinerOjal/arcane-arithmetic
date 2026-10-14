@@ -259,6 +259,32 @@ class GraphTest {
     }
 
     @Test
+    void analyzerFindsImplicitAxisRoots() {
+        Environment env = new Environment();
+        Expression g = new Expression("x^2+y^2-4", env);
+        GraphWindow w = new GraphWindow(-5, 5, -5, 5);
+        List<Double> xr = Analyzer.implicitRootsOnAxisX(g, w);
+        assertEquals(2, xr.size(), "circle meets the x-axis at x=+/-2");
+        assertTrue(hasNear(xr, -2, 1e-3) && hasNear(xr, 2, 1e-3));
+        List<Double> yr = Analyzer.implicitRootsOnAxisY(g, w);
+        assertEquals(2, yr.size(), "circle meets the y-axis at y=+/-2");
+        assertTrue(hasNear(yr, -2, 1e-3) && hasNear(yr, 2, 1e-3));
+    }
+
+    @Test
+    void analyzerFindsImplicitCurveIntersections() {
+        Environment env = new Environment();
+        Expression g1 = new Expression("x^2+y^2-4", env);
+        Expression g2 = new Expression("y-x", env);
+        GraphWindow w = new GraphWindow(-5, 5, -5, 5);
+        List<Analyzer.Point> pts = Analyzer.curveIntersections(g1, g2, w);
+        assertEquals(2, pts.size(), "line y=x cuts the circle twice");
+        double s = Math.sqrt(2);
+        assertTrue(hasPointNear(pts, s, s, 0.05));
+        assertTrue(hasPointNear(pts, -s, -s, 0.05));
+    }
+
+    @Test
     void adaptiveParametricSamplingStaysOnCurve() {
         Environment env = new Environment();
         Expression fx = new Expression("2cos(t)", env);
@@ -708,6 +734,15 @@ class GraphTest {
     private static boolean hasNear(List<Double> xs, double target, double tol) {
         for (double x : xs) {
             if (Math.abs(x - target) < tol) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasPointNear(List<Analyzer.Point> pts, double x, double y, double tol) {
+        for (Analyzer.Point p : pts) {
+            if (Math.abs(p.x() - x) < tol && Math.abs(p.y() - y) < tol) {
                 return true;
             }
         }
