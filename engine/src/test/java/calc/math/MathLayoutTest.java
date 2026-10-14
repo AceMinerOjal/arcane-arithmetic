@@ -57,6 +57,30 @@ class MathLayoutTest {
     }
 
     @Test
+    void slashFoldsIntoStackedFraction() {
+        // Plain calculator division typesets as a stacked fraction.
+        MathNode.Fraction f = assertInstanceOf(MathNode.Fraction.class, one("1/2"));
+        assertEquals("1", ((MathNode.Atom) f.num()).text());
+        assertEquals("2", ((MathNode.Atom) f.den()).text());
+
+        // Folding is left-associative: a/b/c == (a/b)/c.
+        MathNode.Fraction outer = assertInstanceOf(MathNode.Fraction.class, one("a/b/c"));
+        assertInstanceOf(MathNode.Fraction.class, outer.num());
+        assertEquals("c", ((MathNode.Atom) outer.den()).text());
+
+        // The slash binds to the operands next to it, not the whole row.
+        MathNode.Row r = (MathNode.Row) MathParser.parse("a+b/c");
+        assertEquals(3, r.items().size());
+        assertInstanceOf(MathNode.Atom.class, r.items().get(0));
+        assertInstanceOf(MathNode.Atom.class, r.items().get(1));
+        assertInstanceOf(MathNode.Fraction.class, r.items().get(2));
+
+        // A script before the slash is the numerator.
+        MathNode.Fraction g = assertInstanceOf(MathNode.Fraction.class, one("x^2/3"));
+        assertInstanceOf(MathNode.Script.class, g.num());
+    }
+
+    @Test
     void parsesBigOperatorLimitsAndFences() {
         MathNode.BigOp sum = assertInstanceOf(MathNode.BigOp.class, one("\\sum_{i=1}^{n}"));
         assertTrue(sum.limits());

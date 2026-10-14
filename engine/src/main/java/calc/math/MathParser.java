@@ -208,7 +208,41 @@ public final class MathParser {
                 items.add(parseScripts(base));
             }
         }
-        return items;
+        return foldFractions(items);
+    }
+
+    /**
+     * Folds {@code a / b} into a stacked {@link MathNode.Fraction} so plain
+     * calculator input (e.g. a result of {@code 1/2}) typesets the way GeoGebra
+     * renders it, matching the {@code DisplayNode} path used by the editable
+     * line. Folding is left-associative and pairs the operand immediately before
+     * the slash with the operand immediately after it.
+     */
+    private static List<MathNode> foldFractions(List<MathNode> items) {
+        if (items.size() < 3) {
+            return items;
+        }
+        List<MathNode> out = new ArrayList<>(items.size());
+        int i = 0;
+        while (i < items.size()) {
+            MathNode it = items.get(i);
+            if (isSlash(it) && !out.isEmpty() && i + 1 < items.size()) {
+                MathNode num = out.remove(out.size() - 1);
+                MathNode den = items.get(i + 1);
+                out.add(new MathNode.Fraction(num, den));
+                i += 2;
+            } else {
+                out.add(it);
+                i++;
+            }
+        }
+        return out;
+    }
+
+    private static boolean isSlash(MathNode n) {
+        return n instanceof MathNode.Atom a
+                && a.kind() == MathNode.Kind.OP
+                && a.text().equals("/");
     }
 
     private MathNode parseScripts(MathNode base) {
