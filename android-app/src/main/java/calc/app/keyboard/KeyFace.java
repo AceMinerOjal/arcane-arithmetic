@@ -107,6 +107,8 @@ public final class KeyFace {
             case "NAV_DOWN" -> "Down";
             case "NAV_LEFT" -> "Left";
             case "NAV_RIGHT" -> "Right";
+            case "NAV_HOME" -> "Home";
+            case "NAV_END" -> "End";
             default -> mainLabel(k, family);
         };
     }

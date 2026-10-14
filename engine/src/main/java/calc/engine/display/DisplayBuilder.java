@@ -318,7 +318,7 @@ public final class DisplayBuilder {
             }
             return row(List.of(
                     new DisplayNode.Text(name, start),
-                    new DisplayNode.Group(joinArgs(args), end - 1, end)));
+                    new DisplayNode.Group(joinArgs(args), start + name.length(), end)));
         }
 
         private DisplayNode joinArgs(List<DisplayNode> args) {

@@ -32,6 +32,7 @@ import calc.app.keyboard.Keys;
 import calc.app.view.MathText;
 import calc.app.view.MathView;
 import calc.app.view.Palette;
+import calc.math.CaretNav;
 import calc.engine.Angles;
 import calc.engine.CalcException;
 import calc.engine.Constants;
@@ -99,6 +100,11 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
         statusLine = findViewById(R.id.status_line);
         exprLine.setTextColor(Palette.subtext1);
         exprLine.setTextSizeSp(20f);
+        exprLine.setOnCaretMoved(index -> {
+            cursor = Math.max(0, Math.min(expr.length(), index));
+            showResult = false;
+            refresh();
+        });
         resultLine.setTextColor(Palette.text);
         resultLine.setTextSizeSp(44f);
         hintLine.setTextColor(Palette.peach);
@@ -239,25 +245,63 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
                 refreshModifiers();
                 openModePicker();
                 return true;
-            case "NAV_LEFT":
+            case "NAV_LEFT": {
                 if (showResult) {
                     startFresh(false);
                 }
-                cursor = Math.max(0, cursor - 1);
+                int t = exprLine.cursorLeft(cursor);
+                cursor = t == CaretNav.EDGE ? Math.max(0, cursor - 1) : t;
                 refresh();
                 return true;
-            case "NAV_RIGHT":
+            }
+            case "NAV_RIGHT": {
                 if (showResult) {
                     startFresh(false);
                 }
-                cursor = Math.min(expr.length(), cursor + 1);
+                int t = exprLine.cursorRight(cursor);
+                cursor = t == CaretNav.EDGE ? Math.min(expr.length(), cursor + 1) : t;
                 refresh();
                 return true;
-            case "NAV_UP":
-                replay(true);
+            }
+            case "NAV_UP": {
+                if (showResult) {
+                    startFresh(false);
+                }
+                int t = exprLine.cursorUp(cursor);
+                if (t == CaretNav.EDGE) {
+                    replay(true);
+                } else {
+                    cursor = t;
+                    refresh();
+                }
                 return true;
-            case "NAV_DOWN":
-                replay(false);
+            }
+            case "NAV_DOWN": {
+                if (showResult) {
+                    startFresh(false);
+                }
+                int t = exprLine.cursorDown(cursor);
+                if (t == CaretNav.EDGE) {
+                    replay(false);
+                } else {
+                    cursor = t;
+                    refresh();
+                }
+                return true;
+            }
+            case "NAV_HOME":
+                if (showResult) {
+                    startFresh(false);
+                }
+                cursor = exprLine.cursorHome();
+                refresh();
+                return true;
+            case "NAV_END":
+                if (showResult) {
+                    startFresh(false);
+                }
+                cursor = exprLine.cursorEnd();
+                refresh();
                 return true;
             case "HIST":
                 shift = false;

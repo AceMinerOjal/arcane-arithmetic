@@ -5,12 +5,14 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.util.AttributeSet;
+import android.view.MotionEvent;
 import android.view.View;
 
 import calc.engine.display.DisplayNode;
 import calc.engine.display.math.DisplayToMath;
 import calc.math.Box;
 import calc.math.CaretMap;
+import calc.math.CaretNav;
 import calc.math.MathLayout;
 import calc.math.MathNode;
 
@@ -19,9 +21,15 @@ import calc.math.MathNode;
  * central engine used everywhere else ({@link MathLayout} + {@link MathRenderer}):
  * a {@link DisplayNode} tree is converted to a {@link MathNode} tree, laid out
  * into a {@link Box} tree and drawn. A {@link CaretMap} recovers a caret position
- * for any source index so the line stays editable.
+ * for any source index so the line stays editable, and a {@link CaretNav} turns
+ * arrow keys and taps into structural caret moves.
  */
 public class MathView extends View {
+
+    /** Called when a tap moves the caret; the argument is a source index. */
+    public interface OnCaretMoved {
+        void onCaretMoved(int cursor);
+    }
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint caretPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -38,7 +46,10 @@ public class MathView extends View {
 
     private Box root;
     private CaretMap caret;
+    private CaretNav nav;
     private float emPx;
+    private OnCaretMoved caretListener;
+
 
     public MathView(Context context) {
         this(context, null);
@@ -80,6 +91,43 @@ public class MathView extends View {
         invalidate();
     }
 
+    /** Registers a listener for caret moves caused by tapping the rendered line. */
+    public void setOnCaretMoved(OnCaretMoved listener) {
+        this.caretListener = listener;
+    }
+
+    // ---------------------------------------------------------- navigation
+
+    /** Previous caret position, or {@link CaretNav#EDGE}. */
+    public int cursorLeft(int from) {
+        return nav == null ? CaretNav.EDGE : nav.left(from);
+    }
+
+    /** Next caret position, or {@link CaretNav#EDGE}. */
+    public int cursorRight(int from) {
+        return nav == null ? CaretNav.EDGE : nav.right(from);
+    }
+
+    /** Structural move up, or {@link CaretNav#EDGE}. */
+    public int cursorUp(int from) {
+        return nav == null ? CaretNav.EDGE : nav.up(from);
+    }
+
+    /** Structural move down, or {@link CaretNav#EDGE}. */
+    public int cursorDown(int from) {
+        return nav == null ? CaretNav.EDGE : nav.down(from);
+    }
+
+    /** Start of the whole line. */
+    public int cursorHome() {
+        return nav == null ? 0 : nav.home();
+    }
+
+    /** End of the whole line. */
+    public int cursorEnd() {
+        return nav == null ? 0 : nav.end();
+    }
+
     // ------------------------------------------------------------- layout
 
     private void relayout() {
@@ -90,11 +138,48 @@ public class MathView extends View {
         if (tree == null) {
             root = null;
             caret = null;
+            nav = null;
             return;
         }
         MathNode node = DisplayToMath.convert(tree);
         root = MathLayout.layout(node, emPx, metrics);
         caret = CaretMap.of(root, Math.max(len, tree.end()), metrics);
+        nav = CaretNav.of(tree, caret);
+    }
+
+    /** Left edge of the expression in view coordinates (mirrors {@link #onDraw}). */
+    private float originX() {
+        float available = getWidth() - 2f * padPx - getPaddingLeft() - getPaddingRight();
+        if (root.width <= available) {
+            return getPaddingLeft() + padPx + (available - (float) root.width);
+        }
+        return getPaddingLeft() + padPx - scroll;
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent event) {
+        if (root == null || nav == null) {
+            return false;
+        }
+        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            return true;
+        }
+        if (event.getActionMasked() == MotionEvent.ACTION_UP) {
+            float localX = event.getX() - originX();
+            float localY = event.getY() - getPaddingTop() - padPx - (float) root.height;
+            int index = nav.seek(localX, localY);
+            if (caretListener != null) {
+                caretListener.onCaretMoved(index);
+            }
+            performClick();
+            return true;
+        }
+        return super.onTouchEvent(event);
+    }
+
+    @Override
+    public boolean performClick() {
+        return super.performClick();
     }
 
     @Override
@@ -113,9 +198,7 @@ public class MathView extends View {
         }
         float available = getWidth() - 2f * padPx - getPaddingLeft() - getPaddingRight();
         ensureCaretVisible(available);
-        float ox = root.width <= available
-                ? getPaddingLeft() + padPx + (available - (float) root.width)
-                : getPaddingLeft() + padPx - scroll;
+        float ox = originX();
         float baseline = getPaddingTop() + padPx + (float) root.height;
         MathRenderer.draw(canvas, root, ox, baseline, paint, roman, italic);
 

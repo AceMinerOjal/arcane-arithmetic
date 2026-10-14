@@ -82,4 +82,14 @@ class CaretMapTest {
         assertNotNull(c);
         assertEquals(1, c.length());
     }
+
+    @Test
+    void radicalBoundarySitsBeforeTheSign() {
+        CaretMap c = mapFor("sqrt(9)");
+        // Index 0 is before the radical; index 5 is inside the radicand.
+        assertEquals(0f, c.x(0), 1e-4);
+        assertTrue(c.x(5) > c.x(0), "the radicand starts right of the radical sign");
+        // The "sqrt(" prefix has no glyph of its own and shares the boundary.
+        assertEquals(c.x(0), c.x(3), 1e-4);
+    }
 }

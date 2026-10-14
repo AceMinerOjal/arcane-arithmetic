@@ -72,10 +72,14 @@ public final class CaretMap {
                 double px = x + (len == 0 ? 0 : m.width(box.glyph.substring(0, k), box.size));
                 set(cx, cb, ca, cd, box.start + k, px, baseline, box.height, box.depth);
             }
-        } else if (box.kind != Box.Kind.GLYPH && box.kind != Box.Kind.CONTAINER && box.start >= 0) {
-            // Rules, delimiters and radical signs cover their whole span.
+        } else if (box.kind != Box.Kind.GLYPH && box.start >= 0) {
+            // Containers, rules, delimiters and radical signs cover their whole
+            // span: their start sits at the left edge, their end past the right
+            // edge. Set before the children so a narrower glyph wins on overlap.
             set(cx, cb, ca, cd, box.start, x, baseline, box.height, box.depth);
-            set(cx, cb, ca, cd, box.end, x + box.width, baseline, box.height, box.depth);
+            if (box.end >= 0) {
+                set(cx, cb, ca, cd, box.end, x + box.width, baseline, box.height, box.depth);
+            }
         }
         for (Box c : box.children) {
             place(c, x + c.x, baseline - c.y, m, cx, cb, ca, cd);

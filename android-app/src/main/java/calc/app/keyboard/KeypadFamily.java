@@ -46,7 +46,7 @@ public enum KeypadFamily {
     public List<List<Entry>> rows() {
         return switch (this) {
             case EX -> build(
-                    "SHIFT ALPHA HYP NAV_UP NAV_DOWN NAV_LEFT NAV_RIGHT SETUP MODE HIST",
+                    "SHIFT ALPHA HYP NAV_UP NAV_DOWN NAV_LEFT NAV_RIGHT NAV_HOME NAV_END SETUP MODE HIST",
                     "FRAC SQRT SQR POW LOG LN",
                     "NEG DMS INV SIN COS TAN",
                     "STO X LP RP SD MPLUS",
@@ -56,7 +56,7 @@ public enum KeypadFamily {
                     "1 2 3 ADD SUB",
                     "0 DOT EXP ANS EQ");
             case ES_PLUS -> build(
-                    "SHIFT ALPHA NAV_UP NAV_LEFT NAV_RIGHT NAV_DOWN SETUP MODE HIST",
+                    "SHIFT ALPHA NAV_UP NAV_LEFT NAV_RIGHT NAV_DOWN NAV_HOME NAV_END SETUP MODE HIST",
                     "FRAC SQRT SQR POW LOG LN",
                     "NEG DMS INV SIN COS TAN",
                     "STO X LP RP SD MPLUS",
@@ -66,7 +66,7 @@ public enum KeypadFamily {
                     "1 2 3 ADD SUB",
                     "0 DOT EXP ANS EQ");
             case CW -> build(
-                    "SHIFT ALPHA NAV_UP NAV_LEFT NAV_RIGHT NAV_DOWN SETUP MODE HIST",
+                    "SHIFT ALPHA NAV_UP NAV_LEFT NAV_RIGHT NAV_DOWN NAV_HOME NAV_END SETUP MODE HIST",
                     "FRAC SD SQR SQRT POW INV",
                     "LP RP LOG LN NEG DMS",
                     "SIN COS TAN STO MPLUS X",
