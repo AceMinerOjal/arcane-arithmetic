@@ -61,6 +61,7 @@
     <string name="graph_share">Share graph</string>
     <string name="graph_table_title">TABLE</string>
     <string name="graph_analysis_title">ANALYSIS</string>
+    <string name="graph_axis_unit">x-axis unit: %1$s</string>
     <string name="slider_title">SLIDER \u2014 %1$s</string>
 
     <!-- Main -->

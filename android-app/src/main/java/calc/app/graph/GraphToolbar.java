@@ -21,6 +21,7 @@ public final class GraphToolbar extends LinearLayout {
 
     private static final String[][] BUTTONS = {
             {"+", "Zoom in"}, {"-", "Zoom out"}, {"Grid", "Toggle grid"},
+            {"\u03c0", "Axis tick units"},
             {"\u21ba", "Reset view"}, {"\u2318", "Box zoom"}, {"\u25c9", "Trace"},
             {"Table", "Table of values"}, {"Analyze", "Analyze graph"},
             {"Export", "Export PNG"}, {"Share", "Share graph"}

@@ -18,6 +18,7 @@ import calc.graph.Expression;
 import calc.graph.GraphWindow;
 import calc.graph.PlotPath;
 import calc.graph.Sampler;
+import calc.graph.Ticks;
 import calc.graph.TileSampler;
 
 import java.util.ArrayList;
@@ -132,6 +133,8 @@ public class GraphView extends View {
     private volatile long sampleGen;
 
     private boolean gridOn = true;
+    /** How the x-axis counts its ticks (numbers, multiples of pi, or degrees). */
+    private Ticks.Unit xUnit = Ticks.Unit.NUMBER;
     private boolean windowLocked;
     private boolean traceOn;
     private boolean boxZoomArmed;
@@ -239,6 +242,16 @@ public class GraphView extends View {
 
     public boolean gridOn() {
         return gridOn;
+    }
+
+    /** Sets how the x-axis labels its ticks; redraws immediately. */
+    public void setXUnit(Ticks.Unit unit) {
+        this.xUnit = unit == null ? Ticks.Unit.NUMBER : unit;
+        invalidate();
+    }
+
+    public Ticks.Unit xUnit() {
+        return xUnit;
     }
 
     public boolean isTraceOn() {
@@ -638,8 +651,9 @@ public class GraphView extends View {
     private static final int SUBGRID_DIV = 5;
 
     private void drawGrid(Canvas canvas, int w, int h, GraphWindow win, Kit k) {
-        double step = niceStep(win.xRange(), 10);
-        double ystep = niceStep(win.yRange(), 8);
+        double step = xUnit == Ticks.Unit.PI ? Ticks.piStep(win.xRange(), 10)
+                : Ticks.niceStep(win.xRange(), 10);
+        double ystep = Ticks.niceStep(win.yRange(), 8);
         float ax = (float) win.xToPx(0, w);
         float ay = (float) win.yToPx(0, h);
         boolean haveY = ax >= 0 && ax <= w;
@@ -706,7 +720,7 @@ public class GraphView extends View {
             if (Math.abs(x) < step / 2) {
                 continue;
             }
-            String s = fmtNum(x, step);
+            String s = Ticks.label(x, step, xUnit);
             float tw = k.label.measureText(s);
             float lx = px + 3;
             if (lx < lastRight + 4) {
@@ -729,7 +743,7 @@ public class GraphView extends View {
                 continue;
             }
             minPy = py;
-            String s = fmtNum(y, ystep);
+            String s = Ticks.format(y, ystep);
             float lx = Math.min(Math.max(tx + 4, 4f), w - k.label.measureText(s) - 4);
             canvas.drawText(s, lx, py - 3, k.label);
         }
@@ -998,25 +1012,6 @@ public class GraphView extends View {
             pieces.add(new SamplePiece(si, segs, fill));
         }
         return assemble(pieces, snap, win, w, h, false, IMPLICIT_BASE_EXPORT);
-    }
-
-    private static double niceStep(double range, int divisions) {
-        double raw = range / divisions;
-        double mag = Math.pow(10, Math.floor(Math.log10(raw)));
-        double f = raw / mag;
-        double m = f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10;
-        return m * mag;
-    }
-
-    private static String fmtNum(double v, double step) {
-        if (Math.abs(v) < 1e-9) {
-            return "0";
-        }
-        if (step >= 1) {
-            return String.valueOf(Math.round(v));
-        }
-        int decimals = Math.max(0, (int) Math.ceil(-Math.log10(step)));
-        return String.format(java.util.Locale.US, "%." + decimals + "f", v);
     }
 
     private static final class DrawState {

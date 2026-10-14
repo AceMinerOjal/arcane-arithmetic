@@ -190,6 +190,7 @@ public class GraphActivity extends BaseActivity {
         outState.putStringArrayList("graph_exprs", exprs);
         outState.putBoolean("graph_grid", graphView.gridOn());
         outState.putBoolean("graph_trace", graphView.isTraceOn());
+        outState.putString("graph_xunit", graphView.xUnit().name());
         GraphWindow w = graphView.window();
         outState.putDouble("wx0", w.xMin);
         outState.putDouble("wx1", w.xMax);
@@ -214,6 +215,7 @@ public class GraphActivity extends BaseActivity {
         }
         graphView.setGrid(savedInstanceState.getBoolean("graph_grid", graphView.gridOn()));
         graphView.setTrace(savedInstanceState.getBoolean("graph_trace", graphView.isTraceOn()));
+        graphView.setXUnit(parseXUnit(savedInstanceState.getString("graph_xunit")));
         graphView.setWindow(new GraphWindow(
                 savedInstanceState.getDouble("wx0", -10),
                 savedInstanceState.getDouble("wx1", 10),
@@ -244,6 +246,10 @@ public class GraphActivity extends BaseActivity {
             case "+" -> graphView.zoom(0.8);
             case "-" -> graphView.zoom(1.25);
             case "Grid" -> graphView.setGrid(!graphView.gridOn());
+            case "\u03c0" -> {
+                graphView.setXUnit(calc.graph.Ticks.next(graphView.xUnit()));
+                toast(getString(R.string.graph_axis_unit, xUnitName(graphView.xUnit())));
+            }
             case "\u21ba" -> graphView.reset();
             case "\u2318" -> {
                 graphView.setBoxZoomArmed(true);
@@ -265,6 +271,25 @@ public class GraphActivity extends BaseActivity {
     }
 
     private boolean traceOn;
+
+    private static String xUnitName(calc.graph.Ticks.Unit u) {
+        return switch (u) {
+            case PI -> "\u03c0";
+            case DEGREES -> "\u00b0";
+            default -> "1";
+        };
+    }
+
+    private static calc.graph.Ticks.Unit parseXUnit(String name) {
+        if (name == null) {
+            return calc.graph.Ticks.Unit.NUMBER;
+        }
+        try {
+            return calc.graph.Ticks.Unit.valueOf(name);
+        } catch (IllegalArgumentException e) {
+            return calc.graph.Ticks.Unit.NUMBER;
+        }
+    }
 
     // ------------------------------------------------------------- plot rows
 
