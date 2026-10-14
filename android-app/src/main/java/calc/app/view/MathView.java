@@ -4,6 +4,8 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Typeface;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.AttributeSet;
 import android.view.MotionEvent;
 import android.view.View;
@@ -23,6 +25,10 @@ import calc.math.MathNode;
  * into a {@link Box} tree and drawn. A {@link CaretMap} recovers a caret position
  * for any source index so the line stays editable, and a {@link CaretNav} turns
  * arrow keys and taps into structural caret moves.
+ *
+ * <p>The caret mirrors GeoGebra's math field (MathQuill): a thin bar that blinks
+ * on a 500&nbsp;ms cycle, is made solid again on every edit, and stops blinking
+ * when the view is detached or hidden.
  */
 public class MathView extends View {
 
@@ -30,6 +36,9 @@ public class MathView extends View {
     public interface OnCaretMoved {
         void onCaretMoved(int cursor);
     }
+
+    /** Blink half-period, matching MathQuill's {@code setInterval(this.blink, 500)}. */
+    private static final long BLINK_MS = 500L;
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint caretPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -43,13 +52,25 @@ public class MathView extends View {
     private int cursor;
     private float scroll;
     private boolean caretOn = true;
+    private boolean attached;
+    private boolean windowVisible = true;
+
+    private final Handler blinkHandler = new Handler(Looper.getMainLooper());
+    /** Toggles the caret's visibility, like MathQuill's {@code Cursor#blink}. */
+    private final Runnable blink = new Runnable() {
+        @Override
+        public void run() {
+            caretOn = !caretOn;
+            invalidate();
+            blinkHandler.postDelayed(this, BLINK_MS);
+        }
+    };
 
     private Box root;
     private CaretMap caret;
     private CaretNav nav;
     private float emPx;
     private OnCaretMoved caretListener;
-
 
     public MathView(Context context) {
         this(context, null);
@@ -82,13 +103,66 @@ public class MathView extends View {
         this.tree = tree;
         this.cursor = cursor;
         relayout(exprLen);
+        // MathQuill calls Cursor#show() after every edit, so the caret is solid
+        // while typing and the blink restarts from the visible phase.
+        showCaret();
         requestLayout();
         invalidate();
     }
 
+    /** Forces the caret shown ({@code true}) or hidden ({@code false}). */
     public void setCaretVisible(boolean visible) {
-        caretOn = visible;
+        if (visible) {
+            showCaret();
+        } else {
+            hideCaret();
+        }
+    }
+
+    /** MathQuill's {@code Cursor#show()}: solid caret, blink interval restarted. */
+    private void showCaret() {
+        caretOn = true;
+        blinkHandler.removeCallbacks(blink);
+        if (attached && windowVisible) {
+            blinkHandler.postDelayed(blink, BLINK_MS);
+        }
         invalidate();
+    }
+
+    /** MathQuill's {@code Cursor#hide()}: stop blinking and hide the caret. */
+    private void hideCaret() {
+        stopBlink();
+        caretOn = false;
+        invalidate();
+    }
+
+    private void stopBlink() {
+        blinkHandler.removeCallbacks(blink);
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        attached = true;
+        showCaret();
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        attached = false;
+        stopBlink();
+        super.onDetachedFromWindow();
+    }
+
+    @Override
+    protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        windowVisible = visibility == VISIBLE;
+        if (windowVisible) {
+            showCaret();
+        } else {
+            stopBlink();
+        }
     }
 
     /** Registers a listener for caret moves caused by tapping the rendered line. */
@@ -207,10 +281,16 @@ public class MathView extends View {
             if (!Float.isNaN(cx)) {
                 float x = ox + cx;
                 float cy = getPaddingTop() + padPx + (float) root.height + caret.baseline(cursor);
-                float top = cy - caret.ascent(cursor);
-                float bottom = cy + caret.descent(cursor);
+                float ascent = caret.ascent(cursor);
+                float descent = caret.descent(cursor);
+                // An empty row has no glyphs to give the caret a height, so fall
+                // back to the font's strut (MathQuill keeps an invisible "c").
+                if (ascent + descent < emPx * 0.3f) {
+                    ascent = (float) metrics.ascent(emPx);
+                    descent = (float) metrics.descent(emPx);
+                }
                 caretPaint.setStrokeWidth(Math.max(dp, emPx * 0.06f));
-                canvas.drawLine(x, top, x, bottom, caretPaint);
+                canvas.drawLine(x, cy - ascent, x, cy + descent, caretPaint);
             }
         }
     }
