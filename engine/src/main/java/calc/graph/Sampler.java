@@ -36,8 +36,8 @@ public final class Sampler {
         }
     }
 
-    /** An implicit contour plus the boolean inequality mask, from one grid. */
-    public record Sample(List<Segment> segments, boolean[][] mask) {
+    /** An implicit contour plus the filled-region polygons, from one grid. */
+    public record Sample(List<Segment> segments, List<Segment> fill) {
     }
 
     private static final String XVAR = "X";
@@ -346,10 +346,9 @@ public final class Sampler {
     }
 
     /**
-     * One pass for inequalities: the contour and the boolean region mask derive
-     * from the same vertex grid, halving the evaluations the old two-grid path
-     * performed. The mask classifies each coarse cell by the average of its four
-     * corners, i.e. the sign at the cell centre.
+     * One pass for inequalities: the contour and the filled-region polygons
+     * derive from the same vertex grid, halving the evaluations the old
+     * two-grid path performed.
      */
     public static Sample implicitAndRegion(Expression g, boolean shadePositive,
                                            GraphWindow w, int gw, int gh, int depth) {
@@ -361,19 +360,12 @@ public final class Sampler {
                                                GraphWindow w, int gw, int gh, int depth,
                                                int j0, int j1) {
         if (gw <= 0 || gh <= 0 || j1 <= j0) {
-            return new Sample(List.of(), new boolean[0][0]);
+            return new Sample(List.of(), List.of());
         }
         double[][] v = evalGridRows(g, w, gw, gh, j0, j1);
         List<Segment> segs = contourRange(g, w, gw, gh, v, depth, j0, j1);
-        boolean[][] mask = new boolean[j1 - j0][gw];
-        for (int j = j0; j < j1; j++) {
-            for (int i = 0; i < gw; i++) {
-                double avg = (v[j][i] + v[j][i + 1] + v[j + 1][i] + v[j + 1][i + 1]) / 4;
-                mask[j - j0][i] = !Double.isNaN(avg)
-                        && (shadePositive ? avg > 0 : avg < 0);
-            }
-        }
-        return new Sample(segs, mask);
+        List<Segment> fill = regionPolygons(v, w, gw, gh, j0, j1, shadePositive);
+        return new Sample(segs, fill);
     }
 
     private static double[][] evalGrid(Expression g, GraphWindow w, int gw, int gh) {
@@ -393,6 +385,152 @@ public final class Sampler {
         }
         return v;
     }
+
+    /**
+     * Filled-region polygons for {@code shadePositive ? g > 0 : g < 0}, in world
+     * coordinates, one per coarse cell of the shared grid. Each partial cell is
+     * cut by the exact zero crossings on its edges, so its boundary coincides
+     * with {@link #contourRange}'s segment for the same cell — the fill has no
+     * staircase and follows the curve. Runs of fully-interior cells collapse to
+     * a single rectangle so the polygon count stays near the region perimeter.
+     */
+    private static List<Segment> regionPolygons(double[][] v, GraphWindow w, int gw, int gh,
+                                                int j0, int j1, boolean shadePositive) {
+        List<Segment> out = new ArrayList<>();
+        double cw = w.xRange() / gw;
+        double ch = w.yRange() / gh;
+        for (int j = j0; j < j1; j++) {
+            double yb = w.yMin + ch * j;
+            double yt = w.yMin + ch * (j + 1);
+            int i = 0;
+            while (i < gw) {
+                int nIn = insideCount(v, i, j, shadePositive);
+                if (nIn == 0) {
+                    i++;
+                    continue;
+                }
+                if (nIn == 4) {
+                    int start = i;
+                    while (i < gw && insideCount(v, i, j, shadePositive) == 4) {
+                        i++;
+                    }
+                    double xa = w.xMin + cw * start;
+                    double xb = w.xMin + cw * i;
+                    out.add(new Segment(new double[]{xa, xb, xb, xa},
+                            new double[]{yb, yb, yt, yt}));
+                    continue;
+                }
+                double xl = w.xMin + cw * i;
+                double xr = w.xMin + cw * (i + 1);
+                // Corner ring in counter-clockwise order: bl, br, tr, tl.
+                double[] cv = {v[j][i], v[j][i + 1], v[j + 1][i + 1], v[j + 1][i]};
+                double[] cx = {xl, xr, xr, xl};
+                double[] cy = {yb, yb, yt, yt};
+                addPartialCell(out, cv, cx, cy, shadePositive);
+                i++;
+            }
+        }
+        return out;
+    }
+
+    private static int insideCount(double[][] v, int i, int j, boolean pos) {
+        int n = 0;
+        if (inside(v[j][i], pos)) {
+            n++;
+        }
+        if (inside(v[j][i + 1], pos)) {
+            n++;
+        }
+        if (inside(v[j + 1][i], pos)) {
+            n++;
+        }
+        if (inside(v[j + 1][i + 1], pos)) {
+            n++;
+        }
+        return n;
+    }
+
+    private static boolean inside(double value, boolean pos) {
+        return !Double.isNaN(value) && (pos ? value > 0 : value < 0);
+    }
+
+    /** Clip a partially-covered cell to the {@code inside} corners. */
+    private static void addPartialCell(List<Segment> out, double[] cv, double[] cx, double[] cy,
+                                       boolean pos) {
+        boolean[] in = {inside(cv[0], pos), inside(cv[1], pos),
+                inside(cv[2], pos), inside(cv[3], pos)};
+        int nIn = 0;
+        for (boolean b : in) {
+            if (b) {
+                nIn++;
+            }
+        }
+        if (nIn == 2 && in[0] == in[2] && in[1] == in[3]) {
+            // Saddle: the two inside corners are diagonal and disconnected, so
+            // each becomes its own triangle bounded by its two edge crossings.
+            for (int c = 0; c < 4; c++) {
+                if (in[c]) {
+                    addTriangle(out, c, cv, cx, cy);
+                }
+            }
+            return;
+        }
+        List<Double> px = new ArrayList<>();
+        List<Double> py = new ArrayList<>();
+        for (int c = 0; c < 4; c++) {
+            int n = (c + 1) & 3;
+            if (in[c]) {
+                px.add(cx[c]);
+                py.add(cy[c]);
+            }
+            if (in[c] != in[n]) {
+                double[] p = crossing(c, n, cv, cx, cy);
+                px.add(p[0]);
+                py.add(p[1]);
+            }
+        }
+        if (px.size() >= 3) {
+            out.add(new Segment(toArray(px), toArray(py)));
+        }
+    }
+
+    private static void addTriangle(List<Segment> out, int c, double[] cv, double[] cx,
+                                    double[] cy) {
+        int prev = (c + 3) & 3;
+        int next = (c + 1) & 3;
+        double[] p1 = crossing(prev, c, cv, cx, cy);
+        double[] p2 = crossing(c, next, cv, cx, cy);
+        out.add(new Segment(new double[]{cx[c], p1[0], p2[0]},
+                new double[]{cy[c], p1[1], p2[1]}));
+    }
+
+    /**
+     * Zero crossing on the edge from corner {@code c} to corner {@code n},
+     * linearly interpolated in the field value. When an endpoint is undefined
+     * the crossing collapses onto the defined end, which clips the region at
+     * the domain boundary.
+     */
+    private static double[] crossing(int c, int n, double[] cv, double[] cx, double[] cy) {
+        double a = cv[c];
+        double b = cv[n];
+        if (Double.isNaN(a)) {
+            return new double[]{cx[n], cy[n]};
+        }
+        if (Double.isNaN(b) || a == b) {
+            return new double[]{cx[c], cy[c]};
+        }
+        double t = a / (a - b);
+        return new double[]{cx[c] + (cx[n] - cx[c]) * t, cy[c] + (cy[n] - cy[c]) * t};
+    }
+
+    private static double[] toArray(List<Double> list) {
+        double[] a = new double[list.size()];
+        for (int i = 0; i < a.length; i++) {
+            a[i] = list.get(i);
+        }
+        return a;
+    }
+
 
     private static List<Segment> contourRange(Expression g, GraphWindow w, int gw, int gh,
                                               double[][] v, int depth, int j0, int j1) {

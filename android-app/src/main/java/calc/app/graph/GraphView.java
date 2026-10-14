@@ -98,7 +98,7 @@ public class GraphView extends View {
             line.setStrokeCap(Paint.Cap.ROUND);
             line.setStrokeJoin(Paint.Join.ROUND);
             fill.setStyle(Paint.Style.FILL);
-            fill.setAntiAlias(false);
+            fill.setAntiAlias(true);
             box.setColor(Palette.sky);
             box.setStyle(Paint.Style.STROKE);
             box.setStrokeWidth(dp);
@@ -449,16 +449,16 @@ public class GraphView extends View {
         }
     }
 
-    /** One tile's output: segments plus, for inequalities, its mask rows. */
+    /** One tile's output: segments plus, for inequalities, region polygons. */
     private static final class SamplePiece {
         final int seriesIndex;
         final List<Sampler.Segment> segs;
-        final boolean[][] maskRows;
+        final List<Sampler.Segment> fill;
 
-        SamplePiece(int seriesIndex, List<Sampler.Segment> segs, boolean[][] maskRows) {
+        SamplePiece(int seriesIndex, List<Sampler.Segment> segs, List<Sampler.Segment> fill) {
             this.seriesIndex = seriesIndex;
             this.segs = segs;
-            this.maskRows = maskRows;
+            this.fill = fill;
         }
     }
 
@@ -472,7 +472,7 @@ public class GraphView extends View {
         GraphSeries s = tile.series;
         Environment env = envSnapshot == null ? new Environment() : envSnapshot.copy();
         List<Sampler.Segment> segs;
-        boolean[][] maskRows = null;
+        List<Sampler.Segment> fill = null;
         switch (s.kind) {
             case FUNCTION -> segs = Sampler.function(s.f1.forEnv(env), win, w);
             case PARAMETRIC -> {
@@ -505,25 +505,24 @@ public class GraphView extends View {
                         s.shadePositive, win, base, base, depth,
                         rows[tile.tile], rows[tile.tile + 1]);
                 segs = sample.segments();
-                maskRows = sample.mask();
+                fill = sample.fill();
             }
             default -> segs = null;
         }
-        return new SamplePiece(tile.seriesIndex, segs, maskRows);
+        return new SamplePiece(tile.seriesIndex, segs, fill);
     }
 
     /**
      * Reorders per-tile pieces into per-series caches: segments concatenate in
-     * tile order, inequality mask rows concatenate row-wise before run-encoding,
-     * and trace arrays are built from the same window snapshot the geometry
-     * used. Runs on the worker that finished last; the UI thread only posts.
+     * tile order, inequality region polygons concatenate in tile order, and
+     * trace arrays are built from the same window snapshot the geometry used.
+     * Runs on the worker that finished last; the UI thread only posts.
      */
     private List<Cache> assemble(List<SamplePiece> pieces, List<GraphSeries> snap,
                                  GraphWindow win, int w, int h, boolean needTrace, int base) {
         List<Cache> out = new ArrayList<>(snap.size());
         for (int si = 0; si < snap.size(); si++) {
             Cache c = new Cache();
-            List<boolean[][]> bands = null;
             for (SamplePiece p : pieces) {
                 if (p == null || p.seriesIndex != si) {
                     continue;
@@ -534,17 +533,12 @@ public class GraphView extends View {
                     }
                     c.segs.addAll(p.segs);
                 }
-                if (p.maskRows != null) {
-                    if (bands == null) {
-                        bands = new ArrayList<>();
+                if (p.fill != null) {
+                    if (c.fill == null) {
+                        c.fill = new ArrayList<>();
                     }
-                    bands.add(p.maskRows);
+                    c.fill.addAll(p.fill);
                 }
-            }
-            if (bands != null) {
-                c.maskW = base;
-                c.maskH = base;
-                c.runs = Sampler.regionRuns(TileSampler.mergeMask(bands, base));
             }
             if (needTrace && c.segs != null && !c.segs.isEmpty()) {
                 buildTrace(c, win, w, h);
@@ -763,27 +757,26 @@ public class GraphView extends View {
         if (c == null) {
             return;
         }
-        if (c.runs != null && c.runs.length >= 3) {
+        if (c.fill != null && !c.fill.isEmpty()) {
             k.fill.setColor(s.color);
             k.fill.setAlpha(70);
-            int mw = c.maskW;
-            int mh = c.maskH;
-            double xMin = win.xMin;
-            double yMin = win.yMin;
-            double xr = win.xRange();
-            double yr = win.yRange();
-            // Each run is one wide filled rectangle; edges are rounded to whole
-            // pixels so neighbouring rows meet without seams or double alpha.
-            for (int i = 0; i + 2 < c.runs.length; i += 3) {
-                int j = c.runs[i];
-                int i0 = c.runs[i + 1];
-                int i1 = c.runs[i + 2];
-                float px0 = Math.round(win.xToPx(xMin + xr * i0 / mw, w));
-                float px1 = Math.round(win.xToPx(xMin + xr * (i1 + 1) / mw, w));
-                float py0 = Math.round(win.yToPx(yMin + yr * (j + 1) / mh, h));
-                float py1 = Math.round(win.yToPx(yMin + yr * j / mh, h));
-                canvas.drawRect(px0, py0, px1, py1, k.fill);
+            // One path for the whole region: overlapping polygons blend once, so
+            // the interior has no seams and the edge is anti-aliased.
+            k.path.reset();
+            for (Sampler.Segment poly : c.fill) {
+                int n = poly.size();
+                if (n < 3) {
+                    continue;
+                }
+                k.path.moveTo((float) win.xToPx(poly.xs()[0], w),
+                        (float) win.yToPx(poly.ys()[0], h));
+                for (int i = 1; i < n; i++) {
+                    k.path.lineTo((float) win.xToPx(poly.xs()[i], w),
+                            (float) win.yToPx(poly.ys()[i], h));
+                }
+                k.path.close();
             }
+            canvas.drawPath(k.path, k.fill);
         }
         if (c.segs == null) {
             return;
@@ -982,7 +975,7 @@ public class GraphView extends View {
             Expression f1 = s.f1.forEnv(env);
             Expression f2 = s.f2 == null ? null : s.f2.forEnv(env);
             List<Sampler.Segment> segs = null;
-            boolean[][] mask = null;
+            List<Sampler.Segment> fill = null;
             switch (s.kind) {
                 case FUNCTION -> segs = Sampler.function(f1, win, w);
                 case PARAMETRIC -> segs = Sampler.parametric(f1, f2, 0, 2 * Math.PI, win, w, h);
@@ -990,17 +983,19 @@ public class GraphView extends View {
                     double[] r = angleRange(unit);
                     segs = Sampler.polar(f1, unit, r[0], r[1], win, w, h);
                 }
-                case IMPLICIT -> segs = Sampler.implicit(f1, win,
-                        IMPLICIT_BASE_EXPORT, IMPLICIT_BASE_EXPORT, depth);
+                case IMPLICIT -> segs = s.conic != null
+                        ? s.conic.sample(win, w, h)
+                        : Sampler.implicit(f1, win,
+                                IMPLICIT_BASE_EXPORT, IMPLICIT_BASE_EXPORT, depth);
                 case INEQUALITY -> {
                     Sampler.Sample sample = Sampler.implicitAndRegion(f1, s.shadePositive, win,
                             IMPLICIT_BASE_EXPORT, IMPLICIT_BASE_EXPORT, depth);
                     segs = sample.segments();
-                    mask = sample.mask();
+                    fill = sample.fill();
                 }
                 default -> { }
             }
-            pieces.add(new SamplePiece(si, segs, mask));
+            pieces.add(new SamplePiece(si, segs, fill));
         }
         return assemble(pieces, snap, win, w, h, false, IMPLICIT_BASE_EXPORT);
     }
@@ -1036,10 +1031,8 @@ public class GraphView extends View {
 
     private static final class Cache {
         List<Sampler.Segment> segs;
-        /** Flat {@code [row, i0, i1]} inequality runs (see Sampler.regionRuns). */
-        int[] runs;
-        int maskW;
-        int maskH;
+        /** Inequality region polygons in world coordinates (see Sampler.regionPolygons). */
+        List<Sampler.Segment> fill;
         float[] px;
         float[] py;
         float[] wx;

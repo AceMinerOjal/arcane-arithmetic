@@ -74,22 +74,6 @@ public final class TileSampler {
         return out;
     }
 
-    /** Row-wise concatenation of per-band inequality masks into one full mask. */
-    public static boolean[][] mergeMask(List<boolean[][]> bands, int gw) {
-        int gh = 0;
-        for (boolean[][] b : bands) {
-            gh += b.length;
-        }
-        boolean[][] out = new boolean[gh][gw];
-        int row = 0;
-        for (boolean[][] b : bands) {
-            for (boolean[] r : b) {
-                out[row++] = r;
-            }
-        }
-        return out;
-    }
-
     // --- Single-threaded tiled conveniences (used by the engine tests to show
     // --- tiled == whole; the app fans the bands out across its own pool). ---
 
@@ -141,13 +125,13 @@ public final class TileSampler {
                                           GraphWindow w, int gw, int gh, int depth, int tiles) {
         int[] b = rowBounds(gh, tiles);
         List<List<Sampler.Segment>> parts = new ArrayList<>();
-        List<boolean[][]> bands = new ArrayList<>();
+        List<List<Sampler.Segment>> fills = new ArrayList<>();
         for (int t = 0; t < b.length - 1; t++) {
             Sampler.Sample s =
                     Sampler.implicitAndRegionBand(g, shadePositive, w, gw, gh, depth, b[t], b[t + 1]);
             parts.add(s.segments());
-            bands.add(s.mask());
+            fills.add(s.fill());
         }
-        return new Sampler.Sample(merge(parts), mergeMask(bands, gw));
+        return new Sampler.Sample(merge(parts), merge(fills));
     }
 }

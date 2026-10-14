@@ -146,8 +146,13 @@ class GraphTest {
         Sampler.Sample sample =
                 Sampler.implicitAndRegion(rel.g(), rel.shadePositive(), w, 64, 64, 3);
         assertFalse(sample.segments().isEmpty());
-        assertEquals(64, sample.mask().length);
-        assertEquals(64, sample.mask()[0].length);
+        assertFalse(sample.fill().isEmpty());
+        for (Sampler.Segment poly : sample.fill()) {
+            for (int i = 0; i < poly.size(); i++) {
+                assertTrue(poly.xs()[i] >= -3 - 1e-9 && poly.xs()[i] <= 3 + 1e-9);
+                assertTrue(poly.ys()[i] >= -1 - 1e-9 && poly.ys()[i] <= 4 + 1e-9);
+            }
+        }
         assertTrue(rel.g().evaluations() < 12000,
                 "shared grid used too many evaluations: " + rel.g().evaluations());
     }
@@ -550,7 +555,7 @@ class GraphTest {
         Sampler.Sample tiled =
                 TileSampler.implicit(rel.g(), rel.shadePositive(), w, 40, 40, 2, 3);
         assertSegmentsEqual(tiled.segments(), whole.segments());
-        assertArrayEquals(whole.mask(), tiled.mask());
+        assertSegmentsEqual(tiled.fill(), whole.fill());
     }
 
     @Test
