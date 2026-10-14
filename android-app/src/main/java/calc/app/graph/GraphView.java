@@ -52,6 +52,7 @@ public class GraphView extends View {
         final Paint subGrid = new Paint();
         final Paint axis = new Paint();
         final Paint label = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Paint name = new Paint(Paint.ANTI_ALIAS_FLAG);
         final Paint trace = new Paint(Paint.ANTI_ALIAS_FLAG);
         final Paint fill = new Paint();
         final Paint box = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -85,6 +86,10 @@ public class GraphView extends View {
             axis.setStrokeWidth(dp * 1.2f);
             label.setColor(Palette.subtext0);
             label.setTextSize(11 * getResources().getDisplayMetrics().scaledDensity);
+            name.setColor(Palette.subtext0);
+            name.setTextSize(12 * getResources().getDisplayMetrics().scaledDensity);
+            name.setTypeface(android.graphics.Typeface.create(
+                    android.graphics.Typeface.DEFAULT, android.graphics.Typeface.ITALIC));
             trace.setColor(Palette.text);
             trace.setStyle(Paint.Style.STROKE);
             trace.setStrokeWidth(dp * 1.4f);
@@ -689,27 +694,62 @@ public class GraphView extends View {
             canvas.drawLine(sp, 0, sp, h, k.axis);
         }
 
+        // Tick marks, numeric labels and the axis names. Ticks sit on the axis
+        // when it is visible, otherwise on the nearest viewport edge (GeoGebra
+        // keeps the scale legible once the origin has scrolled away). Labels that
+        // would collide with a neighbour are dropped rather than overprinted.
+        float tick = dp * 3.5f;
+        float ty = haveX ? ay : (ay < 0 ? 0 : h);
+        float tx = haveY ? ax : (ax < 0 ? 0 : w);
         Paint.FontMetrics fm = k.label.getFontMetrics();
+        float lineH = fm.descent - fm.ascent;
+
+        float lastRight = -Float.MAX_VALUE;
         double x = Math.ceil(win.xMin / step) * step;
         for (; x <= win.xMax; x += step) {
+            float px = (float) win.xToPx(x, w);
+            canvas.drawLine(px, ty - tick, px, ty + tick, k.axis);
             if (Math.abs(x) < step / 2) {
                 continue;
             }
-            float px = (float) win.xToPx(x, w);
-            float ly = Math.min(Math.max(ay, 4f), h - fm.descent - 2);
-            canvas.drawText(fmtNum(x, step), px + 2, ly - 3, k.label);
+            String s = fmtNum(x, step);
+            float tw = k.label.measureText(s);
+            float lx = px + 3;
+            if (lx < lastRight + 4) {
+                continue;
+            }
+            lastRight = lx + tw;
+            float ly = Math.min(Math.max(ty + lineH, 4f), h - fm.descent - 2);
+            canvas.drawText(s, lx, ly - 2, k.label);
         }
+
+        float minPy = Float.MAX_VALUE;
         double y = Math.ceil(win.yMin / ystep) * ystep;
         for (; y <= win.yMax; y += ystep) {
+            float py = (float) win.yToPx(y, h);
+            canvas.drawLine(tx - tick, py, tx + tick, py, k.axis);
             if (Math.abs(y) < ystep / 2) {
                 continue;
             }
-            float py = (float) win.yToPx(y, h);
-            float lx = Math.min(Math.max(ax, 4f), w - 48);
-            canvas.drawText(fmtNum(y, ystep), lx + 3, py - 3, k.label);
+            if (minPy - py < lineH + 2) {
+                continue;
+            }
+            minPy = py;
+            String s = fmtNum(y, ystep);
+            float lx = Math.min(Math.max(tx + 4, 4f), w - k.label.measureText(s) - 4);
+            canvas.drawText(s, lx, py - 3, k.label);
         }
-        canvas.drawText("0", Math.min(Math.max(ax, 4f), w - 14),
-                Math.min(Math.max(ay, 14f), h - 3), k.label);
+
+        canvas.drawText("0", Math.min(Math.max(tx + 4, 4f), w - 14),
+                Math.min(Math.max(ty + lineH, lineH + 2), h - 3), k.label);
+
+        // Axis names in the GeoGebra style, tucked just inside the positive ends.
+        if (haveX) {
+            canvas.drawText("x", w - 18, Math.min(Math.max(ty - 7, 14f), h - 4), k.name);
+        }
+        if (haveY) {
+            canvas.drawText("y", Math.min(Math.max(tx + 8, 4f), w - 16), 18, k.name);
+        }
     }
 
     /** Aligns a stroke's edges to whole device pixels so thin lines stay crisp. */
