@@ -81,10 +81,12 @@ public final class CaretTree {
 
     private final Field root;
     private final int len;
+    private final DisplayNode sourceTree;
 
-    private CaretTree(Field root, int len) {
+    private CaretTree(Field root, int len, DisplayNode sourceTree) {
         this.root = root;
         this.len = len;
+        this.sourceTree = sourceTree;
     }
 
     public static CaretTree of(DisplayNode tree, int sourceLen) {
@@ -92,7 +94,7 @@ public final class CaretTree {
         root.start = 0;
         root.end = sourceLen;
         buildInto(root, tree);
-        return new CaretTree(root, sourceLen);
+        return new CaretTree(root, sourceLen, tree);
     }
 
     // ------------------------------------------------------------------- build
@@ -114,27 +116,41 @@ public final class CaretTree {
         }
         Construct c = construct(field, n);
         if (c == null) {
-            field.items.add(new Leaf(n, n.start(), n.end()));
+            // A function name is one element (crossed in a single press); every
+            // other literal exposes one caret stop per character, so digits and
+            // operators are walked one at a time.
+            if (n instanceof DisplayNode.Text t && t.text().length() > 1) {
+                for (int k = 0; k < t.text().length(); k++) {
+                    field.items.add(new Leaf(t, t.start() + k, t.start() + k + 1));
+                }
+            } else {
+                field.items.add(new Leaf(n, n.start(), n.end()));
+            }
         }
     }
 
     /** Builds a construct with its sub-fields, or {@code null} for a plain token. */
     private static Construct construct(Field field, DisplayNode n) {
         if (n instanceof DisplayNode.Group g) {
-            // A plain parenthesised group is transparent to the caret: its inner
-            // content is spliced straight into the parent field, so entering a
-            // power's base does not cost an extra step for the "(".
-            buildInto(field, g.inner());
-            return null;
+            // A parenthesised group is a single field holding its inner content:
+            // the caret can step inside the brackets, which is what a function
+            // call such as sin(x) needs. An empty group still gets a stop just
+            // inside the opening bracket.
+            Construct c = new Construct(n, g.start(), g.end());
+            c.fields.add(fieldOf(g.inner(), g.start() + 1));
+            field.items.add(c);
+            return c;
         }
         if (n instanceof DisplayNode.Delimited d) {
-            buildInto(field, d.inner());
-            return null;
+            Construct c = new Construct(n, d.start(), d.end());
+            c.fields.add(fieldOf(d.inner(), d.start()));
+            field.items.add(c);
+            return c;
         }
         if (n instanceof DisplayNode.Frac f) {
             Construct c = new Construct(n, f.start(), f.end());
-            c.fields.add(of(f.numerator()));
-            c.fields.add(of(f.denominator()));
+            c.fields.add(fieldOf(f.numerator()));
+            c.fields.add(fieldOf(f.denominator()));
             c.upIndex = 0;
             c.downIndex = 1;
             field.items.add(c);
@@ -142,8 +158,8 @@ public final class CaretTree {
         }
         if (n instanceof DisplayNode.Pow pw) {
             Construct c = new Construct(n, pw.start(), pw.end());
-            c.fields.add(of(pw.base()));
-            c.fields.add(of(pw.exponent()));
+            c.fields.add(fieldOf(pw.base()));
+            c.fields.add(fieldOf(pw.exponent()));
             c.upIndex = 1;
             c.downIndex = 0;
             field.items.add(c);
@@ -151,8 +167,8 @@ public final class CaretTree {
         }
         if (n instanceof DisplayNode.Sub s) {
             Construct c = new Construct(n, s.start(), s.end());
-            c.fields.add(of(s.base()));
-            c.fields.add(of(s.index()));
+            c.fields.add(fieldOf(s.base()));
+            c.fields.add(fieldOf(s.index()));
             c.upIndex = 0;
             c.downIndex = 1;
             field.items.add(c);
@@ -160,8 +176,8 @@ public final class CaretTree {
         }
         if (n instanceof DisplayNode.Sci sc) {
             Construct c = new Construct(n, sc.start(), sc.end());
-            c.fields.add(of(sc.mantissa()));
-            c.fields.add(of(sc.exponent()));
+            c.fields.add(fieldOf(sc.mantissa()));
+            c.fields.add(fieldOf(sc.exponent()));
             c.upIndex = 1;
             c.downIndex = 0;
             field.items.add(c);
@@ -170,21 +186,19 @@ public final class CaretTree {
         if (n instanceof DisplayNode.Root r) {
             Construct c = new Construct(n, r.start(), r.end());
             boolean hasIndex = r.index() != null && !(r.index() instanceof DisplayNode.CubeIndex);
-            int radicandAt = 0;
             if (hasIndex) {
-                c.fields.add(of(r.index()));
-                radicandAt = 1;
+                c.fields.add(fieldOf(r.index()));
                 c.upIndex = 1;
                 c.downIndex = 0;
             }
-            c.fields.add(of(r.radicand()));
+            c.fields.add(fieldOf(r.radicand()));
             field.items.add(c);
             return c;
         }
         if (n instanceof DisplayNode.BigOp b) {
             Construct c = new Construct(n, b.start(), b.end());
             for (DisplayNode a : b.args()) {
-                c.fields.add(of(a));
+                c.fields.add(fieldOf(a));
             }
             int[] v = bigOpVertical(b);
             c.upIndex = v[0];
@@ -196,13 +210,26 @@ public final class CaretTree {
     }
 
     /** A fresh field holding the items of {@code n}. */
-    private static Field of(DisplayNode n) {
+    private static Field fieldOf(DisplayNode n) {
+        return fieldOf(n, -1);
+    }
+
+    /**
+     * A fresh field holding the items of {@code n}. When {@code n} is empty and
+     * carries no span of its own (a bare {@code Row[]}), {@code fallback} gives
+     * the caret position where the missing content would sit.
+     */
+    private static Field fieldOf(DisplayNode n, int fallback) {
         Field f = new Field();
         if (n != null) {
             f.start = n.start();
             f.end = n.end();
         }
         buildInto(f, n);
+        if (f.items.isEmpty() && fallback >= 0) {
+            f.start = fallback;
+            f.end = fallback;
+        }
         return f;
     }
 
@@ -448,13 +475,88 @@ public final class CaretTree {
     public FieldPos resolve(int index) {
         FieldPos best = new FieldPos(List.of(), 0);
         int bestAt = Integer.MIN_VALUE;
+        int bestDepth = -1;
         for (FieldPos p : allPositions()) {
             int src = project(p);
-            if (src <= index && src >= bestAt) {
+            boolean closer = src > bestAt;
+            // On the same source index prefer the inner position, so a caret at
+            // the end of a power sits in the exponent rather than after the whole
+            // construct (both project to the same character).
+            boolean deeper = src == bestAt && p.path().size() > bestDepth;
+            if (src <= index && (closer || deeper)) {
                 bestAt = src;
+                bestDepth = p.path().size();
                 best = p;
             }
         }
         return best;
+    }
+
+    // ------------------------------------------------------------------ delete
+
+    /**
+     * The source range {@code [from, to)} a backward delete at {@code cursor}
+     * should remove, or {@code null} to delete a single character. A function
+     * name is one element, so {@code sin(} or the empty {@code sin()} goes in one
+     * press — matching the way the caret crosses it.
+     */
+    public int[] deleteRange(int cursor) {
+        if (cursor <= 0 || sourceTree == null) {
+            return null;
+        }
+        return functionEndingAt(sourceTree, cursor);
+    }
+
+    /**
+     * If a function name ends exactly at {@code cursor}, the range to delete:
+     * just the name, extended through the following parenthesis group when that
+     * group is the still-empty auto-inserted {@code ()}.
+     */
+    private static int[] functionEndingAt(DisplayNode n, int cursor) {
+        if (n == null) {
+            return null;
+        }
+        if (n instanceof DisplayNode.Fn f) {
+            return f.end() == cursor ? new int[] {f.start(), f.end()} : null;
+        }
+        if (n instanceof DisplayNode.Row r) {
+            List<DisplayNode> parts = r.parts();
+            for (int i = 0; i < parts.size(); i++) {
+                DisplayNode child = parts.get(i);
+                if (!(child instanceof DisplayNode.Fn f)) {
+                    int[] deep = functionEndingAt(child, cursor);
+                    if (deep != null) {
+                        return deep;
+                    }
+                    continue;
+                }
+                DisplayNode next = i + 1 < parts.size() ? parts.get(i + 1) : null;
+                if (next instanceof DisplayNode.Group g && isEmptyNode(g.inner())) {
+                    if (f.end() == cursor || f.end() + 1 == cursor) {
+                        return new int[] {f.start(), g.end()};
+                    }
+                } else if (f.end() == cursor) {
+                    return new int[] {f.start(), f.end()};
+                }
+            }
+            return null;
+        }
+        if (n instanceof DisplayNode.Group g) {
+            return functionEndingAt(g.inner(), cursor);
+        }
+        if (n instanceof DisplayNode.Delimited d) {
+            return functionEndingAt(d.inner(), cursor);
+        }
+        return null;
+    }
+
+    private static boolean isEmptyNode(DisplayNode n) {
+        if (n instanceof DisplayNode.Text t) {
+            return t.text().isEmpty();
+        }
+        if (n instanceof DisplayNode.Row r) {
+            return r.parts().isEmpty() || r.parts().stream().allMatch(CaretTree::isEmptyNode);
+        }
+        return false;
     }
 }

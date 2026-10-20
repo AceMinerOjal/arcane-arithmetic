@@ -11,31 +11,30 @@ import android.view.View;
 
 import calc.engine.display.DisplayNode;
 import calc.engine.display.math.DisplayToMath;
-import calc.math.CaretNav;
+import calc.math.CaretTree;
+import calc.math.FieldPos;
 import calc.math.MathNode;
 
 /**
  * Editable 2D "natural textbook" math view. The line is typeset by the vendored
  * GeoGebra renderer ({@link TexMath}) so it is pixel-identical to GeoGebra, and
- * the caret is GeoGebra's own: a marker is embedded at the caret's source index
- * and its box position is read back from the typeset output
+ * the caret is GeoGebra's own: a marker is embedded at the caret's projected
+ * source index and its box position is read back from the typeset output
  * ({@link TexCaretMap}), so the caret lands exactly on the glyphs.
  *
- * <p>The view keeps a simple {@code DisplayNode + int cursor} model on the
- * outside: {@link #setContent} takes the tree and a source caret index, the
- * {@code cursorXxx} methods choose which index a key should move to, and
- * {@link OnCaretMoved} reports taps. Under the hood navigation
- * ({@link CaretNav}) runs over {@link TexCaretMap}, so arrow keys and taps use
- * the same geometry GeoGebra renders.
+ * <p>The caret is a <em>structural</em> position ({@link FieldPos}) over the
+ * display tree; navigation ({@link CaretTree}) moves it field-to-field exactly
+ * like GeoGebra's {@code CursorController}. Rendering projects the position back
+ * to a source index for the marker, so the layout stays glyph-identical.
  *
  * <p>The caret blinks on GeoGebra/MathQuill's 500&nbsp;ms cycle, is made solid
  * again on every edit, and stops blinking when detached or hidden.
  */
 public class MathView extends View {
 
-    /** Called when a tap moves the caret; the argument is a source index. */
+    /** Called when a tap moves the caret; the argument is the structural position. */
     public interface OnCaretMoved {
-        void onCaretMoved(int cursor);
+        void onCaretMoved(FieldPos cursor);
     }
 
     /** Blink half-period, matching MathQuill's {@code setInterval(this.blink, 500)}. */
@@ -48,7 +47,7 @@ public class MathView extends View {
     private int textColor = Palette.text;
 
     private DisplayNode tree;
-    private int cursor;
+    private FieldPos cursor = FieldPos.root(0);
     private float scroll;
     private boolean caretOn = true;
     private boolean attached;
@@ -66,7 +65,7 @@ public class MathView extends View {
     };
 
     private TexCaretMap texCaret;
-    private CaretNav nav;
+    private CaretTree nav;
     /** Layout identity of {@link #texCaret}; null forces a rebuild. */
     private DisplayNode lastTree;
     private int lastLen = -1;
@@ -98,7 +97,7 @@ public class MathView extends View {
         invalidate();
     }
 
-    public void setContent(DisplayNode tree, int cursor, int exprLen) {
+    public void setContent(DisplayNode tree, FieldPos cursor, int exprLen) {
         this.tree = tree;
         this.cursor = cursor;
         relayout(exprLen);
@@ -171,34 +170,52 @@ public class MathView extends View {
 
     // ---------------------------------------------------------- navigation
 
-    /** Previous caret position, or {@link CaretNav#EDGE}. */
-    public int cursorLeft(int from) {
-        return nav == null ? CaretNav.EDGE : nav.left(from);
+    /** Previous structural position, or {@code null} at the start. */
+    public FieldPos cursorLeft(FieldPos from) {
+        return nav == null ? null : nav.left(from);
     }
 
-    /** Next caret position, or {@link CaretNav#EDGE}. */
-    public int cursorRight(int from) {
-        return nav == null ? CaretNav.EDGE : nav.right(from);
+    /** Next structural position, or {@code null} at the end. */
+    public FieldPos cursorRight(FieldPos from) {
+        return nav == null ? null : nav.right(from);
     }
 
-    /** Structural move up, or {@link CaretNav#EDGE}. */
-    public int cursorUp(int from) {
-        return nav == null ? CaretNav.EDGE : nav.up(from);
+    /** Structural move up, or {@code null} when there is nowhere to go. */
+    public FieldPos cursorUp(FieldPos from) {
+        return nav == null ? null : nav.up(from);
     }
 
-    /** Structural move down, or {@link CaretNav#EDGE}. */
-    public int cursorDown(int from) {
-        return nav == null ? CaretNav.EDGE : nav.down(from);
+    /** Structural move down, or {@code null} when there is nowhere to go. */
+    public FieldPos cursorDown(FieldPos from) {
+        return nav == null ? null : nav.down(from);
     }
 
     /** Start of the whole line. */
-    public int cursorHome() {
-        return nav == null ? 0 : nav.home();
+    public FieldPos cursorHome() {
+        return nav == null ? FieldPos.root(0) : nav.home();
     }
 
     /** End of the whole line. */
-    public int cursorEnd() {
-        return nav == null ? 0 : nav.end();
+    public FieldPos cursorEnd() {
+        return nav == null ? FieldPos.root(0) : nav.end();
+    }
+
+    /** The structural position at (or nearest to) a source index. */
+    public FieldPos cursorAt(int index) {
+        return nav == null ? FieldPos.root(0) : nav.resolve(index);
+    }
+
+    /**
+     * Resolves a source index against an arbitrary tree, for re-anchoring the
+     * caret after an edit (when the view's own tree is not yet updated).
+     */
+    public FieldPos cursorAtOn(DisplayNode tree, int index, int sourceLen) {
+        return CaretTree.of(tree, Math.max(sourceLen, tree.end())).resolve(index);
+    }
+
+    /** The source index a structural position projects to. */
+    public int cursorIndex(FieldPos pos) {
+        return nav == null ? 0 : nav.project(pos);
     }
 
     /**
@@ -206,8 +223,37 @@ public class MathView extends View {
      * {@code null} to delete a single character. Function names delete whole,
      * matching the way the caret crosses them.
      */
-    public int[] deleteRange(int from) {
-        return nav == null ? null : nav.deleteRange(from);
+    public int[] deleteRange(FieldPos from) {
+        if (nav == null || tree == null) {
+            return null;
+        }
+        return nav.deleteRange(nav.project(from));
+    }
+
+    /** The source index nearest to a tapped point (view-local x, baseline offset). */
+    private int seek(float x, float baselineY) {
+        if (nav == null || texCaret == null) {
+            return 0;
+        }
+        int best = 0;
+        double bestCost = Double.MAX_VALUE;
+        for (FieldPos p : nav.allPositions()) {
+            int i = nav.project(p);
+            float sx = texCaret.x(i);
+            if (Float.isNaN(sx)) {
+                continue;
+            }
+            float sb = texCaret.baseline(i);
+            float sa = texCaret.ascent(i);
+            float sd = texCaret.descent(i);
+            double center = sb + (sd - sa) / 2.0;
+            double cost = Math.abs(sx - x) + 0.4 * Math.abs(center - baselineY);
+            if (cost < bestCost) {
+                bestCost = cost;
+                best = i;
+            }
+        }
+        return best;
     }
 
     // ------------------------------------------------------------- layout
@@ -234,12 +280,12 @@ public class MathView extends View {
             lastLen = sourceLen;
             lastSize = emPx;
         }
-        nav = CaretNav.of(tree, texCaret);
+        nav = CaretTree.of(tree, sourceLen);
     }
 
     /** The typeset line carrying the caret marker at the current cursor. */
     private TexMath.Rendered display() {
-        return texCaret == null ? null : texCaret.render(cursor);
+        return texCaret == null ? null : texCaret.render(nav == null ? 0 : nav.project(cursor));
     }
 
     /** Left edge of the expression in view coordinates (mirrors {@link #onDraw}). */
@@ -275,9 +321,9 @@ public class MathView extends View {
             float ox = originX(r, availableWidth());
             float localX = event.getX() - ox;
             float localY = event.getY() - baselineY(r);
-            int index = nav.seek(localX, localY);
+            int index = seek(localX, localY);
             if (caretListener != null) {
-                caretListener.onCaretMoved(index);
+                caretListener.onCaretMoved(nav == null ? FieldPos.root(0) : nav.resolve(index));
             }
             performClick();
             return true;
@@ -312,7 +358,7 @@ public class MathView extends View {
         float baseline = baselineY(r);
         TexMath.draw(canvas, r, ox, baseline, textColor);
 
-        if (caretOn && cursor >= 0 && r.hasCaret) {
+        if (caretOn && r.hasCaret) {
             double sizePx = r.icon.getPointSize();
             float x = (float) (ox + r.caretX * sizePx);
             float top = (float) (baseline + r.caretTop() * sizePx);
@@ -325,7 +371,7 @@ public class MathView extends View {
     }
 
     private void ensureCaretVisible(TexMath.Rendered r, float available) {
-        if (cursor < 0 || !r.hasCaret) {
+        if (!r.hasCaret) {
             scroll = 0f;
             return;
         }

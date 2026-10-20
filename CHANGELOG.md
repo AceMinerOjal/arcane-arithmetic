@@ -121,19 +121,22 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   therefore no longer on the drawing path; `MathLayout` remains only as an engine
   layout primitive used by tests. The app-side `MathRenderer` and `AndroidMetrics`
   it needed have been removed.
-- **Open: structural caret (GeoGebra parity).** The caret is still a bare source
-  index (`CaretNav` over a slot set); GeoGebra tracks a tree path + field offset.
-  Remaining work, in priority order:
-  1. *N1* — adopt a structural caret position (tree path + field offset, with an
-     explicit empty placeholder) instead of a bare source index, or make the slot
-     set a faithful projection of GeoGebra's fields including empty ones.
-  2. *N2* — field-entry left/right (enter the first field, exit to the next),
-     including the integral field order: variable → integrand → upper → lower.
-  3. *N3* — up/down from each construct's declared up/down indices, moving to
-     offset 0 of the target field; add matrix row navigation (± columns).
-  4. *N4* — synthetic caret slots for empty fields so the caret can sit inside an
-     empty numerator / exponent / matrix cell.
-  5. *N5* — align tap-hysteresis and scroll padding with `MathFieldController`.
+- **Structural caret (GeoGebra parity).** The editable caret is now a structural
+  position over the display tree (`calc.math.CaretTree` + `FieldPos`), modelled on
+  GeoGebra's `CursorController`, instead of a bare source index. A caret is a
+  *field* plus an offset: left/right cross a construct prefix (a function name,
+  a radical, a script) in a single press and step in and out of fields; up/down
+  use each construct's declared up/down index and land at **offset 0** of the
+  target field (fraction numerator↔denominator, power base↔exponent, subscript,
+  big-operator limits, integral lower↔upper), bubbling out of nested constructs;
+  empty fields (an empty numerator, an empty `sin()` argument) keep a caret stop
+  so the caret can sit inside them. `MainActivity` re-anchors the position after
+  every edit against the freshly built tree. The old index-based `CaretNav` and
+  its `slot set` are superseded and removed.
+- **Open: tap hysteresis and scroll padding (N5).** Tap targeting still uses a
+  simple nearest-position cost rather than GeoGebra's `MathFieldController`
+  hysteresis; aligning the two remains. (The former N1–N4 caret work is
+  implemented by `CaretTree` above.)
 
 ## Milestones (pre-release)
 

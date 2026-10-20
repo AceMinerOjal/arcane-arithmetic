@@ -8,7 +8,7 @@ package calc.math;
  * {@code descent} giving the caret's vertical extent around that local
  * baseline.
  *
- * <p>Extracted from {@link CaretMap} so {@link CaretNav} can navigate over
+ * <p>Extracted from {@link CaretMap} so the Android view can answer over
  * whichever renderer drew the line: {@link CaretMap} answers from the engine's
  * own layout, while the Android view's TeX-backed map answers from GeoGebra's
  * typesetter.

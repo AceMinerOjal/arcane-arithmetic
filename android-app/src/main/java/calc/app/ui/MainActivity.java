@@ -32,7 +32,8 @@ import calc.app.keyboard.Keys;
 import calc.app.view.MathText;
 import calc.app.view.MathView;
 import calc.app.view.Palette;
-import calc.math.CaretNav;
+import calc.math.CaretTree;
+import calc.math.FieldPos;
 import calc.engine.Angles;
 import calc.engine.CalcException;
 import calc.engine.Constants;
@@ -64,7 +65,12 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
     private KeypadFamily family = KeypadFamily.EX;
 
     private final StringBuilder expr = new StringBuilder();
-    private int cursor;
+    /** Structural caret position; {@link #cursorIndex()} projects it to the source. */
+    private FieldPos cursor = FieldPos.root(0);
+    /** Source index restored from a saved instance, re-anchored by {@link #refreshAt}. */
+    private int restoredCursor;
+    /** Set when an edit replaced the whole expression, so the caret goes to its end. */
+    private boolean pendingEnd;
     private boolean shift;
     private boolean alpha;
     private boolean hyp;
@@ -100,8 +106,8 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
         statusLine = findViewById(R.id.status_line);
         exprLine.setTextColor(Palette.subtext1);
         exprLine.setTextSizeSp(20f);
-        exprLine.setOnCaretMoved(index -> {
-            cursor = Math.max(0, Math.min(expr.length(), index));
+        exprLine.setOnCaretMoved(pos -> {
+            cursor = pos;
             showResult = false;
             refresh();
         });
@@ -263,8 +269,9 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
                 if (showResult) {
                     startFresh(false);
                 }
-                int t = exprLine.cursorLeft(cursor);
-                cursor = t == CaretNav.EDGE ? Math.max(0, cursor - 1) : t;
+                FieldPos t = exprLine.cursorLeft(cursor);
+                cursor = t != null ? t
+                        : cursorAt(Math.max(0, cursorIndex() - 1));
                 refresh();
                 return true;
             }
@@ -272,8 +279,9 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
                 if (showResult) {
                     startFresh(false);
                 }
-                int t = exprLine.cursorRight(cursor);
-                cursor = t == CaretNav.EDGE ? Math.min(expr.length(), cursor + 1) : t;
+                FieldPos t = exprLine.cursorRight(cursor);
+                cursor = t != null ? t
+                        : cursorAt(Math.min(expr.length(), cursorIndex() + 1));
                 refresh();
                 return true;
             }
@@ -281,8 +289,8 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
                 if (showResult) {
                     startFresh(false);
                 }
-                int t = exprLine.cursorUp(cursor);
-                if (t == CaretNav.EDGE) {
+                FieldPos t = exprLine.cursorUp(cursor);
+                if (t == null) {
                     replay(true);
                 } else {
                     cursor = t;
@@ -294,8 +302,8 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
                 if (showResult) {
                     startFresh(false);
                 }
-                int t = exprLine.cursorDown(cursor);
-                if (t == CaretNav.EDGE) {
+                FieldPos t = exprLine.cursorDown(cursor);
+                if (t == null) {
                     replay(false);
                 } else {
                     cursor = t;
@@ -334,7 +342,7 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
                 alpha = false;
                 storeState = 0;
                 expr.setLength(0);
-                cursor = 0;
+                cursor = FieldPos.root(0);
                 showResult = false;
                 lastResult = null;
                 replayIndex = -1;
@@ -390,7 +398,7 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
                 lastResult = env.get(letter);
                 showResult = true;
                 expr.setLength(0);
-                cursor = 0;
+                cursor = FieldPos.root(0);
             }
             storeState = 0;
             refreshModifiers();
@@ -454,25 +462,24 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
         } else {
             expr.setLength(0);
         }
-        cursor = expr.length();
+        pendingEnd = true;
         showResult = false;
     }
 
     private void insert(String token) {
         replayIndex = -1;
-        if (")".equals(token) && cursor < expr.length() && expr.charAt(cursor) == ')') {
-            cursor++;
-            refresh();
+        int at = cursorIndex();
+        if (")".equals(token) && at < expr.length() && expr.charAt(at) == ')') {
+            refreshAt(at + 1);
             return;
         }
         if (autoCloses(token)) {
-            expr.insert(cursor, token + ")");
-            cursor += token.length();
+            expr.insert(at, token + ")");
+            refreshAt(at + token.length());
         } else {
-            expr.insert(cursor, token);
-            cursor += token.length();
+            expr.insert(at, token);
+            refreshAt(at + token.length());
         }
-        refresh();
     }
 
     /** Named functions/templates (but not a bare bracket) get an auto closing paren. */
@@ -481,26 +488,28 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
     }
 
     private void backspace() {
-        if (cursor <= 0) {
+        int at = cursorIndex();
+        if (at <= 0) {
             return;
         }
         replayIndex = -1;
         // A function name is one element: delete the whole token in one press,
         // matching the way the caret crosses it (e.g. sin( goes in one DEL).
         int[] range = exprLine.deleteRange(cursor);
+        int anchor;
         if (range != null && range[0] >= 0 && range[1] <= expr.length() && range[1] > range[0]) {
             expr.delete(range[0], range[1]);
-            cursor = range[0];
-        } else if (expr.charAt(cursor - 1) == '(' && cursor < expr.length()
-                && expr.charAt(cursor) == ')') {
-            expr.delete(cursor - 1, cursor + 1);
-            cursor--;
+            anchor = range[0];
+        } else if (expr.charAt(at - 1) == '(' && at < expr.length()
+                && expr.charAt(at) == ')') {
+            expr.delete(at - 1, at + 1);
+            anchor = at - 1;
         } else {
-            expr.delete(cursor - 1, cursor);
-            cursor--;
+            expr.delete(at - 1, at);
+            anchor = at - 1;
         }
         showResult = false;
-        refresh();
+        refreshAt(anchor);
     }
 
     /** Up/down replay over the history list (guide 6.4). Older = up. */
@@ -522,7 +531,7 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
                 replayIndex = -1;
                 expr.setLength(0);
                 expr.append(replayStash);
-                cursor = expr.length();
+                pendingEnd = true;
                 showResult = false;
                 lastResult = null;
                 refresh();
@@ -534,7 +543,7 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
         }
         expr.setLength(0);
         expr.append(es.get(replayIndex).expr());
-        cursor = expr.length();
+        pendingEnd = true;
         showResult = false;
         lastResult = null;
         refresh();
@@ -556,7 +565,7 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
                 .setItems(labels, (DialogInterface d, int which) -> {
                     expr.setLength(0);
                     expr.append(es.get(which).expr());
-                    cursor = expr.length();
+                    pendingEnd = true;
                     showResult = false;
                     replayIndex = -1;
                     refresh();
@@ -601,7 +610,7 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
         lastResult = v;
         showResult = true;
         expr.setLength(0);
-        cursor = 0;
+        cursor = FieldPos.root(0);
         refresh();
     }
 
@@ -618,12 +627,43 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
     }
 
     private void refresh() {
+        if (pendingEnd) {
+            pendingEnd = false;
+            refreshAt(expr.length());
+            return;
+        }
         String s = expr.toString();
         DisplayNode tree = DisplayBuilder.build(s);
         exprLine.setContentDescription(s.isEmpty() ? "Expression, empty" : "Expression " + s);
         exprLine.setContent(tree, cursor, s.length());
         preview();
         renderStatus();
+    }
+
+    /**
+     * Rebuilds the line and re-anchors the structural cursor at {@code index} in
+     * the <em>new</em> source string. Edits change the tree, so the caret must be
+     * resolved against the fresh tree rather than carried over — the same
+     * re-anchoring GeoGebra does when it edits its formula tree.
+     */
+    private void refreshAt(int index) {
+        String s = expr.toString();
+        DisplayNode tree = DisplayBuilder.build(s);
+        cursor = exprLine.cursorAtOn(tree, Math.max(0, Math.min(s.length(), index)), s.length());
+        exprLine.setContentDescription(s.isEmpty() ? "Expression, empty" : "Expression " + s);
+        exprLine.setContent(tree, cursor, s.length());
+        preview();
+        renderStatus();
+    }
+
+    /** The source index the structural cursor currently projects to. */
+    private int cursorIndex() {
+        return exprLine.cursorIndex(cursor);
+    }
+
+    /** The structural cursor at (or nearest to) a source index in the current tree. */
+    private FieldPos cursorAt(int index) {
+        return exprLine.cursorAt(index);
     }
 
     private void preview() {
@@ -937,7 +977,7 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
             lastResult = sol.answer();
             showResult = true;
             expr.setLength(0);
-            cursor = 0;
+            cursor = FieldPos.root(0);
             refresh();
         }
         ScrollView sc = new ScrollView(this);
@@ -1002,7 +1042,7 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
         outState.putString("expr", expr.toString());
-        outState.putInt("cursor", cursor);
+        outState.putInt("cursor", cursorIndex());
         outState.putBoolean("shift", shift);
         outState.putBoolean("alpha", alpha);
         outState.putBoolean("hyp", hyp);
@@ -1024,7 +1064,7 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
         }
         expr.setLength(0);
         expr.append(savedInstanceState.getString("expr", ""));
-        cursor = savedInstanceState.getInt("cursor", expr.length());
+        restoredCursor = savedInstanceState.getInt("cursor", expr.length());
         shift = savedInstanceState.getBoolean("shift", false);
         alpha = savedInstanceState.getBoolean("alpha", false);
         hyp = savedInstanceState.getBoolean("hyp", false);
@@ -1041,7 +1081,7 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
             } catch (Exception ignored) {
             }
         }
-        refresh();
+        refreshAt(restoredCursor);
     }
 
     @Override

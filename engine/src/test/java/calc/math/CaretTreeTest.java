@@ -23,6 +23,9 @@ class CaretTreeTest {
         return CaretTree.of(DisplayBuilder.build(s), s.length());
     }
 
+    /** Sentinel returned by {@link #walk} when a move runs off the end. */
+    private static final int EDGE = -1;
+
     /** The source index the caret at {@code from} moves to after {@code steps}. */
     private static int walk(CaretTree t, FieldPos from, String move, int steps) {
         FieldPos p = from;
@@ -35,10 +38,10 @@ class CaretTreeTest {
                 default -> null;
             };
             if (p == null) {
-                return CaretNav.EDGE;
+                return EDGE;
             }
         }
-        return p == null ? CaretNav.EDGE : t.project(p);
+        return p == null ? EDGE : t.project(p);
     }
 
     // --------------------------------------------------------------- crossing
@@ -50,7 +53,7 @@ class CaretTreeTest {
         assertEquals(5, walk(t, t.home(), "R", 1), "one press crosses the whole prefix");
         assertEquals(6, walk(t, t.home(), "R", 2));
         assertEquals(7, walk(t, t.home(), "R", 3));
-        assertEquals(CaretNav.EDGE, walk(t, t.home(), "R", 4));
+        assertEquals(EDGE, walk(t, t.home(), "R", 4));
     }
 
     @Test
@@ -66,7 +69,7 @@ class CaretTreeTest {
         assertEquals(6, walk(t, atEnd, "L", 1));
         assertEquals(5, walk(t, atEnd, "L", 2));
         assertEquals(0, walk(t, atEnd, "L", 3), "left returns before the radical");
-        assertEquals(CaretNav.EDGE, walk(t, atEnd, "L", 4));
+        assertEquals(EDGE, walk(t, atEnd, "L", 4));
     }
 
     // ------------------------------------------------------------------ fields
@@ -142,7 +145,8 @@ class CaretTreeTest {
     @Test
     void everyPositionProjectsToAValidSourceIndex() {
         for (String s : List.of("1/2", "sqrt(9)", "sin(x)", "sum(1,2,3)",
-                "integral(1,2,3,4)", "(1/2)^3", "root(4,16)", "cbrt(8)", "a_1")) {
+                "integral(1,2,3,4)", "(1/2)^3", "root(4,16)", "cbrt(8)", "a_1",
+                "sin()", "1/", "log()")) {
             CaretTree t = tree(s);
             for (FieldPos p : t.allPositions()) {
                 int src = t.project(p);
@@ -175,5 +179,70 @@ class CaretTreeTest {
         assertEquals(all.size(), all.stream().distinct().count(),
                 "no duplicate structural positions");
         assertNotEquals(0, all.size());
+    }
+
+    // ------------------------------------------------------ per-character walk
+
+    @Test
+    void literalsExposeOneStopPerCharacter() {
+        CaretTree t = tree("123");
+        assertEquals(1, walk(t, t.home(), "R", 1), "digits walk one at a time");
+        assertEquals(2, walk(t, t.home(), "R", 2));
+        assertEquals(3, walk(t, t.home(), "R", 3));
+        assertEquals(2, walk(t, t.end(), "L", 1), "left walks back one digit");
+    }
+
+    @Test
+    void aFunctionNameIsStillOneStop() {
+        CaretTree t = tree("sin(2)");
+        // sin( is a single element: one press from the start lands after it.
+        assertEquals(3, walk(t, t.home(), "R", 1));
+    }
+
+    // -------------------------------------------------- function-call fields
+
+    @Test
+    void aFunctionCallOpensItsArgumentField() {
+        CaretTree t = tree("sin(x)");
+        List<FieldPos> all = t.allPositions();
+        boolean hasArgumentField = all.stream()
+                .anyMatch(p -> p.path().size() >= 2 && t.project(p) == 4);
+        org.junit.jupiter.api.Assertions.assertTrue(hasArgumentField,
+                "the caret can step inside the call's parentheses");
+    }
+
+    @Test
+    void anEmptyCallStillHasACaretStopInsideTheBrackets() {
+        CaretTree t = tree("sin()");
+        // The stop just inside the empty brackets sits at index 4.
+        assertEquals(4, t.project(t.resolve(4)),
+                "the caret enters the empty sin() argument slot");
+    }
+
+    // --------------------------------------------------------------- deletion
+
+    @Test
+    void deletingAtAnEmptyCallRemovesTheWholeCall() {
+        CaretTree t = tree("sin()");
+        assertEquals(List.of(0, 5), range(t, 4), "DEL inside sin() removes sin()");
+    }
+
+    @Test
+    void deletingAfterARealArgumentRemovesOneCharacter() {
+        CaretTree t = tree("sin(2)");
+        assertNull(t.deleteRange(t.project(t.resolve(5))),
+                "DEL after the argument deletes a single character");
+    }
+
+    @Test
+    void deletingAfterAFunctionNameRemovesTheName() {
+        CaretTree t = tree("sin(2)");
+        assertEquals(List.of(0, 3), range(t, 3), "DEL after sin removes the name only");
+    }
+
+    /** The delete range at a source index as a two-element list, or null. */
+    private static List<Integer> range(CaretTree t, int index) {
+        int[] r = t.deleteRange(t.project(t.resolve(index)));
+        return r == null ? null : List.of(r[0], r[1]);
     }
 }
