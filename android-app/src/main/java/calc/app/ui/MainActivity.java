@@ -108,10 +108,24 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
         resultLine.setTextColor(Palette.text);
         resultLine.setTextSizeSp(44f);
         hintLine.setTextColor(Palette.peach);
+        // Errors and hints are written here only; announce them to TalkBack.
+        hintLine.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         statusLine.setTextColor(Palette.subtext0);
 
         keypad = findViewById(R.id.keypad);
         buildKeypad();
+        refresh();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        // A specialist screen (VARIABLES, SETUP in another activity) may have
+        // edited slots while this activity was paused; reload so the stale
+        // in-memory Environment we would otherwise persist on the next pause
+        // cannot silently revert their changes.
+        settings.loadEnvironment(env);
+        env.setDigits(settings.digits());
         refresh();
     }
 
@@ -530,7 +544,7 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
             HistoryStore.Entry e = es.get(i);
             labels[i] = e.expr() + (e.result().isEmpty() ? "" : "  =  " + e.result());
         }
-        new AlertDialog.Builder(this)
+        show(new AlertDialog.Builder(this)
                 .setTitle(R.string.history_title)
                 .setItems(labels, (DialogInterface d, int which) -> {
                     expr.setLength(0);
@@ -544,8 +558,7 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
                     history.clear();
                     hint(getString(R.string.hint_history_cleared));
                 })
-                .setNegativeButton(R.string.action_close, null)
-                .show();
+                .setNegativeButton(R.string.action_close, null));
     }
 
     private void evaluate() {
@@ -562,6 +575,8 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
             settings.persistEnvironment(env);
         } catch (CalcException e) {
             hint(e.getMessage() == null ? CalcException.defaultMessage(e.kind()) : e.getMessage());
+        } catch (RuntimeException e) {
+            hint(CalcException.defaultMessage(CalcException.Kind.MATH));
         }
         refresh();
     }
@@ -590,7 +605,7 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
         }
         try {
             return Engine.evaluate(s, env);
-        } catch (CalcException e) {
+        } catch (RuntimeException e) {
             return lastResult;
         }
     }
@@ -621,7 +636,7 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
         try {
             Number n = Engine.evaluate(s, env);
             showResultLine(format(n), Palette.subtext1);
-        } catch (CalcException e) {
+        } catch (RuntimeException e) {
             if (lastResult != null && showResult) {
                 showResultLine(format(lastResult), Palette.subtext1);
             } else {
@@ -661,12 +676,15 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
         ColorStateList latched = ColorStateList.valueOf(0x33CBA6F7);
         if (shiftBtn != null) {
             shiftBtn.setBackgroundTintList(shift ? latched : null);
+            shiftBtn.setSelected(shift);
         }
         if (alphaBtn != null) {
             alphaBtn.setBackgroundTintList(alpha ? latched : null);
+            alphaBtn.setSelected(alpha);
         }
         if (hypBtn != null) {
             hypBtn.setBackgroundTintList(hyp ? latched : null);
+            hypBtn.setSelected(hyp);
         }
     }
 
@@ -689,7 +707,7 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
                 "GRAPH",
                 "VARIABLES"
         };
-        new AlertDialog.Builder(this)
+        show(new AlertDialog.Builder(this)
                 .setTitle(R.string.mode_title)
                 .setItems(modes, (DialogInterface d, int which) -> {
                     switch (which) {
@@ -706,8 +724,7 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
                         case 11 -> startActivity(new Intent(this, VariablesActivity.class));
                         default -> { }
                     }
-                })
-                .show();
+                }));
     }
 
     private void openGraph() {
@@ -795,7 +812,7 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
             refresh();
         });
         b.setNegativeButton(R.string.action_cancel, null);
-        b.show();
+        show(b);
     }
 
     private void openConstants() {
@@ -805,10 +822,9 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
             Constants.Entry e = all.get(i);
             labels[i] = e.symbol() + "   " + valueString(e.value()) + " " + e.unit();
         }
-        new AlertDialog.Builder(this)
+        show(new AlertDialog.Builder(this)
                 .setTitle(R.string.constants_title)
-                .setItems(labels, (DialogInterface d, int which) -> insert(valueString(all.get(which).value())))
-                .show();
+                .setItems(labels, (DialogInterface d, int which) -> insert(valueString(all.get(which).value()))));
     }
 
     private void openUnits() {
@@ -838,7 +854,7 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
         box.addView(label(getString(R.string.unit_value)));
         box.addView(value);
 
-        new AlertDialog.Builder(this)
+        show(new AlertDialog.Builder(this)
                 .setTitle(R.string.unit_conversion_title)
                 .setView(box)
                 .setPositiveButton(R.string.action_convert, (DialogInterface d, int which) -> {
@@ -847,8 +863,7 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
                             (String) from.getSelectedItem(), (String) to.getSelectedItem(), v);
                     insert(valueString(result));
                 })
-                .setNegativeButton(R.string.action_cancel, null)
-                .show();
+                .setNegativeButton(R.string.action_cancel, null));
     }
 
     private void openSteps() {
@@ -873,7 +888,7 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
             box.addView(fields[i]);
         }
 
-        new AlertDialog.Builder(this)
+        show(new AlertDialog.Builder(this)
                 .setTitle(R.string.steps_title)
                 .setView(box)
                 .setPositiveButton(R.string.action_solve, (DialogInterface d, int which) -> {
@@ -894,8 +909,7 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
                         hint(getString(R.string.hint_cannot_solve, e.getMessage()));
                     }
                 })
-                .setNegativeButton(R.string.action_cancel, null)
-                .show();
+                .setNegativeButton(R.string.action_cancel, null));
     }
 
     private void showSolution(StepRecorder.Solution sol) {
@@ -921,11 +935,10 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
         }
         ScrollView sc = new ScrollView(this);
         sc.addView(tv);
-        new AlertDialog.Builder(this)
+        show(new AlertDialog.Builder(this)
                 .setTitle(R.string.solution_title)
                 .setView(sc)
-                .setPositiveButton(R.string.action_ok, null)
-                .show();
+                .setPositiveButton(R.string.action_ok, null));
     }
 
     private Spinner spinner(List<String> items) {
@@ -991,6 +1004,9 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
         outState.putInt("replayIndex", replayIndex);
         outState.putString("replayStash", replayStash);
         outState.putString("family", family.name());
+        // lastResult drives the "press = to continue the chain" preview, so it
+        // must survive rotation or chaining silently stops working.
+        outState.putString("lastResult", lastResult == null ? null : lastResult.toString());
     }
 
     @Override
@@ -1009,13 +1025,11 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
         storeState = savedInstanceState.getInt("storeState", 0);
         replayIndex = savedInstanceState.getInt("replayIndex", -1);
         replayStash = savedInstanceState.getString("replayStash", "");
+        lastResult = AppSettings.parseNumber(savedInstanceState.getString("lastResult", null));
         String fam = savedInstanceState.getString("family", null);
         if (fam != null) {
             try {
                 family = KeypadFamily.valueOf(fam);
-                if (settings != null) {
-                    settings.setKeypadFamily(family);
-                }
                 buildKeypad();
             } catch (Exception ignored) {
             }

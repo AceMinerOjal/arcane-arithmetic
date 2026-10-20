@@ -112,8 +112,21 @@ public final class BaseN {
     public BaseN xnor(BaseN o) { return new BaseN(~(bits ^ o.bits), wordSize); }
     public BaseN not() { return new BaseN(~bits, wordSize); }
     public BaseN neg() { return new BaseN(-signedValue(), wordSize); }
-    public BaseN logicalShl(int n) { return new BaseN(bits << n, wordSize); }
-    public BaseN logicalShr(int n) { return new BaseN((bits & mask(-1L, wordSize)) >>> n, wordSize); }
+    public BaseN logicalShl(int n) {
+        requireShift(n);
+        return new BaseN(bits << n, wordSize);
+    }
+
+    public BaseN logicalShr(int n) {
+        requireShift(n);
+        return new BaseN((bits & mask(-1L, wordSize)) >>> n, wordSize);
+    }
+
+    private void requireShift(int n) {
+        if (n < 0 || n >= wordSize) {
+            throw new CalcException(CalcException.Kind.RANGE, "Range ERROR");
+        }
+    }
 
     @Override
     public String toString() {

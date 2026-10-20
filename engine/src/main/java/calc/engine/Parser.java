@@ -169,7 +169,7 @@ public final class Parser {
                         return new Num(new Rational(new BigInteger(text), BigInteger.ONE));
                     }
                 }
-                return new Num(new Decimal(t.number()));
+                return new Num(Numbers.checked(t.number()));
             }
             case LPAREN -> {
                 advance();

@@ -191,7 +191,7 @@ public class VariablesActivity extends BaseActivity {
         in.setTypeface(Typeface.MONOSPACE);
         in.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         String msg = name + (current == null ? "  (unset)" : "  =  " + format(current));
-        new AlertDialog.Builder(this)
+        show(new AlertDialog.Builder(this)
                 .setTitle(getString(R.string.vars_title, name))
                 .setMessage(msg)
                 .setView(in)
@@ -208,8 +208,7 @@ public class VariablesActivity extends BaseActivity {
                     clearValue(name);
                     rebuildList();
                 })
-                .setNeutralButton(R.string.action_cancel, null)
-                .show();
+                .setNeutralButton(R.string.action_cancel, null));
     }
 
     private void setValueDialog(String name, String text) {
@@ -235,7 +234,7 @@ public class VariablesActivity extends BaseActivity {
     }
 
     private void confirmClearAll() {
-        new AlertDialog.Builder(this)
+        show(new AlertDialog.Builder(this)
                 .setTitle(R.string.vars_clear_title)
                 .setMessage(R.string.vars_clear_message)
                 .setPositiveButton(R.string.action_clear, (DialogInterface d, int which) -> {
@@ -247,8 +246,7 @@ public class VariablesActivity extends BaseActivity {
                     settings.persistEnvironment(env);
                     rebuildList();
                 })
-                .setNegativeButton(R.string.action_cancel, null)
-                .show();
+                .setNegativeButton(R.string.action_cancel, null));
     }
 
     private String format(Number n) {

@@ -1,32 +1,37 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <application
+        android:name=".ui.CalcApplication"
         android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="true"
         android:fullBackupContent="@xml/backup_rules"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:supportsRtl="true"
+        android:enableOnBackInvokedCallback="true"
         android:theme="@style/Theme.AndCalc">
         <activity
             android:name=".ui.MainActivity"
-            android:exported="true">
+            android:exported="true"
+            android:screenOrientation="portrait"
+            tools:ignore="LockedOrientationActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <activity android:name=".ui.StatActivity" android:exported="false" android:label="Statistics" />
-        <activity android:name=".ui.TableActivity" android:exported="false" android:label="Table" />
-        <activity android:name=".ui.DistributionActivity" android:exported="false" android:label="Distribution" />
-        <activity android:name=".ui.BaseNActivity" android:exported="false" android:label="Base-N" />
-        <activity android:name=".ui.ComplexActivity" android:exported="false" android:label="Complex" />
-        <activity android:name=".ui.MatrixActivity" android:exported="false" android:label="Matrix" />
-        <activity android:name=".ui.VectorActivity" android:exported="false" android:label="Vector" />
-        <activity android:name=".ui.EquationActivity" android:exported="false" android:label="Equation" />
-        <activity android:name=".ui.RatioActivity" android:exported="false" android:label="Ratio" />
-        <activity android:name=".ui.GraphActivity" android:exported="false" android:label="Graph" />
-        <activity android:name=".ui.VariablesActivity" android:exported="false" android:label="Variables" />
+        <activity android:name=".ui.StatActivity" android:exported="false" android:label="@string/title_stat" />
+        <activity android:name=".ui.TableActivity" android:exported="false" android:label="@string/title_table" />
+        <activity android:name=".ui.DistributionActivity" android:exported="false" android:label="@string/title_distribution" />
+        <activity android:name=".ui.BaseNActivity" android:exported="false" android:label="@string/title_base_n" />
+        <activity android:name=".ui.ComplexActivity" android:exported="false" android:label="@string/title_complex" />
+        <activity android:name=".ui.MatrixActivity" android:exported="false" android:label="@string/title_matrix" />
+        <activity android:name=".ui.VectorActivity" android:exported="false" android:label="@string/title_vector" />
+        <activity android:name=".ui.EquationActivity" android:exported="false" android:label="@string/title_equation" />
+        <activity android:name=".ui.RatioActivity" android:exported="false" android:label="@string/title_ratio" />
+        <activity android:name=".ui.GraphActivity" android:exported="false" android:label="@string/title_graph" />
+        <activity android:name=".ui.VariablesActivity" android:exported="false" android:label="@string/title_variables" />
 
         <service
             android:name=".ui.CalcTileService"

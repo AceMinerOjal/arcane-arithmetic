@@ -56,6 +56,17 @@ class BaseNTest {
     }
 
     @Test
+    void shiftOutsideWordIsRangeError() {
+        // Java shifts use n mod 64, so an unvalidated 32-bit shift 32 was a no-op.
+        assertThrows(CalcException.class,
+                () -> BaseN.parse("1", BaseN.Base.DEC, 32).logicalShl(32));
+        assertThrows(CalcException.class,
+                () -> BaseN.parse("1", BaseN.Base.DEC, 32).logicalShr(64));
+        assertThrows(CalcException.class,
+                () -> BaseN.parse("1", BaseN.Base.DEC, 32).logicalShl(-1));
+    }
+
+    @Test
     void wordSizeMasking() {
         BaseN n = BaseN.parse("1FF", BaseN.Base.HEX, 8);
         assertEquals("FF", n.inBase(BaseN.Base.HEX));

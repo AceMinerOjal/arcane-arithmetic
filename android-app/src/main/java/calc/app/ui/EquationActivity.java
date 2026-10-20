@@ -72,6 +72,7 @@ public class EquationActivity extends BaseActivity {
                 new String[] {"2 unknowns", "3 unknowns", "4 unknowns"});
         ua.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         unknowns.setAdapter(ua);
+        keepSpinner(unknowns);
         unknowns.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) {
                 rebuildCoeff(pos + 2);
@@ -91,6 +92,7 @@ public class EquationActivity extends BaseActivity {
                 new String[] {"Degree 2", "Degree 3", "Degree 4"});
         pa.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         degree.setAdapter(pa);
+        keepSpinner(degree);
         degree.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) {
                 relabelPoly(pos + 2);
@@ -116,6 +118,7 @@ public class EquationActivity extends BaseActivity {
                 new String[] {"<", "\u2264", ">", "\u2265"});
         ra.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         relation.setAdapter(ra);
+        keepSpinner(relation);
         content.addView(relation);
         content.addView(fullButton("Solve inequality", v -> solveInequality()));
 
@@ -134,11 +137,29 @@ public class EquationActivity extends BaseActivity {
         content.addView(results);
 
         setContentView(scroll);
-        rebuildCoeff(2);
+        int dim = savedInstanceState != null ? savedInstanceState.getInt("eq_dim", 2) : 2;
+        rebuildCoeff(dim);
         relabelPoly(2);
+        restoreInputs(savedInstanceState);
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putInt("eq_dim", n);
     }
 
     private void rebuildCoeff(int dim) {
+        if (dim == n && coeff != null) {
+            return;
+        }
+        if (coeff != null) {
+            for (EditText[] row : coeff) {
+                for (EditText e : row) {
+                    forget(e);
+                }
+            }
+        }
         n = dim;
         coeff = new EditText[n][n + 1];
         coeffHost.removeAllViews();
@@ -268,7 +289,7 @@ public class EquationActivity extends BaseActivity {
         e.setHintTextColor(Palette.subtext0);
         e.setTextColor(Palette.text);
         e.setInputType(InputType.TYPE_CLASS_TEXT);
-        return e;
+        return keep(e);
     }
 
     private Button fullButton(String text, View.OnClickListener l) {

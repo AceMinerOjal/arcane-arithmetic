@@ -1,0 +1,470 @@
+================================================================================
+COMPARISON: GeoGebra math text rendering + caret navigation  vs.  arcane-arithmetic
+================================================================================
+Purpose: catalogue every difference between how GeoGebra (the clone under
+reference/geogebra) renders/edits math text and how arcane-arithmetic
+(engine/src/main/java/calc/math + android-app/src/main/java/calc/app/view) does,
+so the two can be made visually and behaviourally identical.
+
+Reference (GeoGebra) implementation paths
+-----------------------------------------
+  * Caret / cursor model ....... shared/editor-base/src/main/java/org/geogebra/editor/share/
+        controller/CursorController.java        (left/right/up/down field moves)
+        controller/EditorState.java             (currentNode + currentOffset + selection)
+        controller/InputController.java         (insert/delete, tree edits)
+        tree/FunctionNode.java                  (arguments, getUpIndex/getDownIndex)
+        tree/SequenceNode.java, tree/ArrayNode.java, tree/Node.java
+        catalog/Parameter.java                  (per-argument up/down navigation)
+        catalog/FunctionTemplateCatalog.java    (frac/sqrt/sum/int matrices etc.)
+  * Typesetting engine ......... shared/renderer-base/src/main/java/com/himamis/retex/
+        renderer/share/                  (JLaTeXMath fork: Atom/Box model)
+        FractionAtom.java, ScriptsAtom.java, BigOperatorAtom.java, NthRoot.java,
+        SpaceAtom.java, Glue.java, TeXFont.java (constants), TeXEnvironment.java,
+        TeXConstants.java, RowAtom.java, FencedAtom.java, ArrayAtom.java
+        controller/MathFieldController.java uses TeXFormula/TeXIcon to typeset
+        the serialized LaTeX of the formula, then walks BoxPositions to place
+        the caret.
+  * Fonts ...................... Computer Modern families (cmr10, cmmi10, cmsy10, ...)
+        via Configuration.getFonts(); MUFONT = cmsy10, SPACEFONT = cmr10.
+
+Target (arcane-arithmetic) implementation paths
+-----------------------------------------------
+  * Layout engine .............. engine/src/main/java/calc/math/MathLayout.java
+        MathNode.java (AST), Box.java (positioned box), Metrics.java (metrics SPI),
+        CaretMap.java (source-index -> x/baseline), CaretNav.java (arrow moves),
+        MathParser.java (LaTeX/plain -> MathNode)
+  * Display model .............. engine/src/main/java/calc/engine/display/DisplayNode.java
+        engine/src/main/java/calc/engine/display/math/DisplayToMath.java
+  * Android views .............. android-app/src/main/java/calc/app/view/
+        MathView.java (editable line), MathText.java (read-only), MathRenderer.java,
+        AndroidMetrics.java (Metrics over a Paint, Typeface.SERIF)
+        (see also MathText/MathView) -> uses calc.math.MathLayout + MathRenderer.
+
+Convention: 1 em = current font size. GeoGebra/TeX constants are absolute em
+fractions defined in TeXFont.java and TeXEnvironment.java; arcane values are the
+constants at the top of MathLayout.java plus the Metrics defaults.
+
+================================================================================
+PART 1 - RENDERING (TYPESETTING) DIFFERENCES
+================================================================================
+
+--------------------------------------------------------------------------------
+1.0  Engine architecture  (MODERATE - affects everything)
+--------------------------------------------------------------------------------
+GeoGebra :  Tree (Formula) -> TeXSerializer produces LaTeX -> JLaTeXMath builds an
+            Atom tree -> Atom.createBox(TeXEnvironment) produces a Box tree that
+            is rendered at PIXELS_PER_POINT scale. Styles are TeX display/text/
+            script/script-script (0..7). Font is Computer Modern.
+arcane   :  DisplayNode -> DisplayToMath -> MathNode -> MathLayout -> Box.
+            Boxes are in em units; AndroidMetrics maps glyph widths through a real
+            Paint with Typeface.SERIF; heights are hand-picked TeX-like constants.
+Impact   :  Different font faces (CM vs Android Serif) and different width sources
+            mean glyph advances and tuning of shifts will never match pixel-for-
+            pixel unless the font is unified and the constants below are aligned.
+            The *rules* (style levels, script factor, glue table) can be matched.
+
+--------------------------------------------------------------------------------
+1.1  Script (super/subscript) size  (SMALL)
+--------------------------------------------------------------------------------
+GeoGebra : TeXFont.SCRIPTFACTOR = 0.700, SCRIPTSCRIPTFACTOR = 0.500 (nested).
+arcane   : MathLayout.SCRIPT = 0.70 (single level; no 0.5 script-script factor).
+Delta    : Top-level script size matches exactly. Nested scripts (x^y^z, a_{b_c})
+           in GeoGebra shrink to 0.5*size (script-script); arcane keeps 0.7
+           repeatedly, so deeper nesting stays larger than GeoGebra.
+           Fix: add SCRIPT_SCRIPT = 0.5 and pass a script level so nested scripts
+           multiply correctly; or 0.7^(n>=2)=0.5.
+
+--------------------------------------------------------------------------------
+1.2  Superscript / subscript placement  (MODERATE)
+--------------------------------------------------------------------------------
+GeoGebra : TeXFont constants (em):
+             SUP1 = 0.412892 (display), SUP2 = 0.362892 (text), SUP3 = 0.288889
+             SUB1 = 0.15, SUB2 = 0.247217
+             SUPDROP = 0.386108, SUBDROP = 0.05
+             X-height term: sup is raised so its bottom is >= 4/5 x-height above
+             the baseline; sub lowered so its top is <= 4/5 x-height below.
+           ScriptsAtom also adds "scriptspace" (env.lengthSettings(),
+           scriptspace ~= 0.05 em) to the right of the base before the scripts,
+           and uses italic correction of the base (delta) to slide the script.
+arcane   : MathLayout.SUP_SHIFT = 0.45*size (fixed, raised by sup baseline),
+           SUB_SHIFT = 0.22*size (fixed, lowered), and 0.02*size script gap after
+           the base (MathLayout.script()). No x-height clamp, no italic correction.
+Delta    :  sup 0.45 vs 0.413 (display) / 0.363 (text) -> arcane raises a bit more.
+            sub 0.22 vs 0.15 (SUB1) / 0.247 (SUB2) -> in text style GeoGebra uses
+            0.247, close to arcane's 0.22; in display (SUB1=0.15) GeoGebra is much
+            tighter.
+            Script gap 0.02 vs scriptspace ~0.05.
+            Missing: 4/5-x-height clamp, italic correction, style-dependent choice.
+           Fix: adopt SUP1/SUP2/SUP3, SUB1/SUB2, x-height clamps and a 0.05 em
+           scriptspace; choose by display vs text style.
+
+--------------------------------------------------------------------------------
+1.3  Fractions  (MODERATE)
+--------------------------------------------------------------------------------
+GeoGebra : FractionAtom.createBox uses:
+             drt  = DEFAULTRULETHICKNESS = 0.04 em (bar thickness)
+             axis = AXISHEIGHT = 0.25 em
+             display (style < TEXT): shiftUp = NUM1 = 0.676508,
+                                     shiftDown = DENOM1 = 0.685951
+             text   (style >= TEXT): shiftUp = NUM2 = 0.393732 (rule present) or
+                                      NUM3 = 0.443731 (no rule),
+                                     shiftDown = DENOM2 = 0.344841
+             clearance clr = 3*thickness in display, 1*thickness in text, with
+             kern adjustments so numerator/denominator clear the bar by >= clr.
+             Numerator/denominator are typeset in numStyle()/denomStyle()
+             (Tex style, i.e. they themselves get text/script sizing rules).
+             No extra horizontal padding beyond the wider of num/den widths.
+arcane   : MathLayout.fraction uses:
+             s = size * 0.95 (constant down-scale for both parts)
+             rt = ruleThickness(size) = 0.045 em
+             bar = axisHeight(size) = 0.25 em
+             gap = FRAC_GAP = 0.13 em, pad = FRAC_PAD = 0.14 em
+             w = max(num,den) + 2*pad  (adds horizontal padding)
+Delta    :  Bar thickness 0.045 vs 0.04 (minor).
+             Axis height 0.25 matches exactly.
+             Vertical placement: arcane places numerator bottom a fixed 0.13 em
+             above the bar and denominator a fixed 0.13 em below, and shrinks both
+             parts by 0.95. GeoGebra instead uses style-dependent NUM1/DENOM1
+             (display) or NUM2/DENOM2 (text) plus clearance, and does NOT down-
+             scale the parts (they inherit environment style; only nested fracs
+             shrink to script/script-script).
+             Horizontal: arcane adds 0.14 em padding each side; GeoGebra adds none.
+           Fix: use NUM1/DENOM1/NUM2/DENOM2/NUM3 (display vs text), thickness
+           0.04, drop the 0.95 scale and the fixed FRAC_GAP/PAD (or reduce pad to
+           0), keep axis 0.25.
+
+--------------------------------------------------------------------------------
+1.4  Radicals (sqrt / nth root)  (MODERATE)
+--------------------------------------------------------------------------------
+GeoGebra : NthRoot.java builds the surd; uses SpaceAtom(MU,1,...) and a -10 mu
+           kern; the overbar and radical body are placed from the radical glyph
+           metrics; the index (n-th root) is set in script style at the top-left.
+           Uses current style and cramped style for the radicand.
+arcane   : MathLayout.radical:
+             gap = 0.09 em, pad = 0.09 em, rt = 0.045 em
+             radical sign width hard-coded 0.55 em (Box.radical)
+             overbar = body.width + pad, written as a RULE at body.height+gap
+             index at size*SCRIPT, x = -idx.width + 0.05 em, y = span*0.45
+Delta    :  Bar thickness/overbar offset are approximations rather than the
+            radical glyph's own rule thickness; sign width is a fixed 0.55 em
+            rather than the font's radical glyph width; index placement uses a
+            fixed 0.45 of span instead of the glyph's top rule position.
+            No cramped style for the radicand.
+           Fix: drive the overbar gap/thickness from ruleThickness (0.04) and the
+           radical glyph metrics; position the index against the radical's top
+           rule as NthRoot does; apply cramped style to the radicand.
+
+--------------------------------------------------------------------------------
+1.5  Big operators (sum / product / integral)  (LARGE)
+--------------------------------------------------------------------------------
+GeoGebra : BigOperatorAtom. In display style with limits (SCRIPT_LIMITS, or
+           SCRIPT_NORMAL in display), limits go above/below using:
+             BIGOPSPACING1 = 0.111112 (min gap over -> base)
+             BIGOPSPACING2 = 0.166667 (min gap base -> under)
+             BIGOPSPACING3 = 0.2       (subtract over's depth)
+             BIGOPSPACING4 = 0.6       (subtract under's height)
+             BIGOPSPACING5 = 0.1       (strut above/below limits)
+           In text/inline style limits move to the side via ScriptsAtom.
+           Integral variants use IntegralHelper field order
+           (lower, upper, integrand, variable) for vertical navigation.
+arcane   : MathLayout.bigOp with a fixed 0.15 em gap above/below when limits=true;
+           limits chosen in DisplayToMath by name (sum/prod/integral) regardless of
+           style; operator scale BIG_SCALE = 1.5 for single-glyph ops. In inline
+           context arcane still stacks limits (GeoGebra would side-set them).
+Delta    :  Gap values differ (0.15 vs 0.111/0.167/0.1 with the 3/4 clamps);
+            no style-driven switch between limits-above and limits-beside;
+            operator scale 1.5 is a guess vs the font's \displaystyle operator.
+           Fix: port BigOpSpacing1..5 and the style switch; place limits with the
+           same clamp logic; size the glyph by display-ness, not a fixed 1.5.
+
+--------------------------------------------------------------------------------
+1.6  Fences / delimiters  (MODERATE)
+--------------------------------------------------------------------------------
+GeoGebra : FencedAtom / delimiters stretch to the body via the delimiter font
+           (BigDelimiterAtom, single-piece glyphs scaled). Spacing around the
+           fence is governed by the TeX glue table (OPEN/CLOSE classes). Absolute
+           bars (abs) and parentheses share this machinery.
+arcane   : MathLayout.fenced: span = max(size, body.h+body.d+0.2*size);
+           delimiter placed with l.y = center - l.height/2 where
+           center = (body.height - body.depth)/2; delimiter width is
+           max(glyphWidth, 0.3 em) (Box.delim). No glue spacing (uses the generic
+           row spacing rules), fences are not classified OPEN/CLOSE in the glue.
+Delta    :  Delimiter vertical centering uses (h-d)/2 of body (correct idea) but
+            span padding 0.2 em is arbitrary; widths clamped to >=0.3 em.
+            Delimiters are NOT treated as TeX OPEN/CLOSE atoms, so spacing between
+            a fence and a binary operator differs from GeoGebra (Glue table).
+           Fix: classify fences as OPEN/CLOSE in the glue computation; derive span
+           from the actual delimiter glyph metrics.
+
+--------------------------------------------------------------------------------
+1.7  Matrices / arrays  (MODERATE)
+--------------------------------------------------------------------------------
+GeoGebra : ArrayAtom/ArrayOptions: column and row separation come from the array's
+           inter-column/inter-row lengths (e.g. \arraycolsep ~= 0.5 em total, so
+           1 em between columns; \arrayrulewidth and \jot for rows). Cells are
+           centred per column, baselines aligned across the row.
+arcane   : MathLayout.matrix: colGap = 0.8 em, rowGap = 0.35 em (fixed);
+           cells left-aligned within their computed column width (column width =
+           max cell width, then cell drawn at x without centering); rows stacked
+           by height/depth; matrix fences span totalH + 0.3 em.
+Delta    :  Column alignment: arcane is left-aligned, GeoGebra centres each cell
+            in its column (ArrayOptions default c). Column gap 0.8 vs ~1.0 em;
+            row gap 0.35 vs \jot-based spacing (~0.3 em + baselineskip rules).
+            Fence span padding 0.3 em is arbitrary.
+           Fix: centre cells per column; use arraycolsep/jot-equivalent spacing;
+           derive fence span from content.
+
+--------------------------------------------------------------------------------
+1.8  Inter-atom spacing / glue  (SMALL but structurally important)
+--------------------------------------------------------------------------------
+GeoGebra : Glue.get(lType, rType, env) implements the TeXbook p.170 table over
+           atom classes ORD/OP/BIN/REL/OPEN/CLOSE/PUNCT/INNER and style level.
+           Unit = quad/18 = 1 mu; THIN=3mu=1/6 em, MED=4mu=2/9 em, THICK=5mu=5/18 em
+           (Glue.java constants 3/4/5, scaled by tf.getQuad(style,MUFONT)/18).
+           Rows apply the glue between *classes*, and spacing shrinks in script
+           styles (glues table entries only defined for DISPLAY/TEXT for most
+           pairs; script styles fall through to null => no space).
+arcane   : MathLayout.row -> spaceBetween implements a reduced rule:
+             REL present -> THICK; else if binary op -> MED; else PUNCT -> THIN;
+             else 0. Binary-ness is inferred ("prev operand"), no OPEN/CLOSE/INNER
+             classes, no style dependence, atom class derived from MathNode.Kind +
+             a small BINARY_OPS set.
+Delta    :  The 3 mu values match exactly, but the decision table is a subset.
+            Missing: OPEN/CLOSE/PUNCT-vs-OP/PUNCT-vs-PUNCT, INNER, OP-ORD,
+            style-dependent suppression (no MED/THICK in script styles), and the
+            `\thinspace`-style explicit spaces.
+           Fix: port the full Glue table and classify atoms into the 8 classes
+           (with OPEN/CLOSE from fences), and gate spacing by style level.
+
+--------------------------------------------------------------------------------
+1.9  Atom styling (italic vs roman)  (SMALL)
+--------------------------------------------------------------------------------
+GeoGebra : Computer Modern math italic for single-letter identifiers; upright for
+           digits, function names and \text; operators upright. Determined by the
+           font/style of each Atom and by MathML/LaTeX input.
+arcane   : MathNode.Atom font default: IDENT -> "it", NUM/FUNC/TEXT -> "rm",
+           others -> "op". MathRenderer picks Typeface SERIF vs SERIF-ITALIC.
+           Multi-letter runs are split into per-character IDENT atoms, so "sin"
+           typed as letters would italicise (function names rely on parser).
+Delta    :  Same intent; but the underlying faces differ (CM vs Android Serif),
+            and multi-letter identifiers are italicised per character.
+           Fix: keep multi-letter function names upright; unify the face if a
+           pixel-identical target is wanted.
+
+--------------------------------------------------------------------------------
+1.10 Box model / baseline & fonts  (MODERATE)
+--------------------------------------------------------------------------------
+GeoGebra : Box.height/depth from real font metrics (Computer Modern); render scale
+           PIXELS_PER_POINT; getSizeFactor(style) returns TEXTFACTOR/SCRIPTFACTOR/
+           SCRIPTSCRIPTFACTOR; x-height from the font's XHEIGHT.
+arcane   : Box.height = ascent = 0.78 em, depth = descent = 0.22 em (constants in
+           AndroidMetrics), xHeight default 0.45 em; widths from Paint.measureText
+           with the chosen Typeface. Box.y grows upward (TeX-like).
+Delta    :  Heights are font-independent constants vs real per-font metrics;
+            this is what keeps arcane steady but makes it differ from GeoGebra
+            wherever a glyph is taller/shorter than 0.78/0.22 em.
+           Fix (for identical output): feed real ascent/descent/x-height from the
+           actual math font and align the numbers in 1.1-1.8.
+
+================================================================================
+PART 2 - CARET / NAVIGATION DIFFERENCES
+================================================================================
+
+--------------------------------------------------------------------------------
+2.0  Cursor model  (LARGE - different data structures)
+--------------------------------------------------------------------------------
+GeoGebra : The caret is a position in the *tree*: EditorState keeps
+             currentNode (SequenceNode) + currentOffset (index into that field's
+             children) + optional selection + a caret "path" (list of child
+             indices from the root). Movement walks the node tree
+             (CursorController.nextCharacter/prevCharacter/upField/downField/
+             nextField/prevField/firstField/lastField). Fields are the argument
+             slots of FunctionNode/ArrayNode; placeholders are real nodes.
+arcane   : The caret is a single integer *source index* into the linear
+             expression string. CaretNav computes a sorted set of valid "slots"
+             from DisplayNode source ranges and moves between neighbouring slots
+             (left/right) or along precomputed vertical Relations (up/down).
+             CaretMap maps a source index to (x, baseline, ascent, descent).
+Delta    :  GeoGebra's tree+offset can represent "inside an empty placeholder" and
+            multi-character fields; arcane's integer can only sit between source
+            characters, so empty slots and structural steps must be inferred.
+           Fix (to be identical): introduce a structural caret position
+           (path + offset) instead of, or layered over, the integer index; or
+           ensure the slot set exactly reproduces GeoGebra's stops (see below).
+
+--------------------------------------------------------------------------------
+2.1  Left / Right  (MODERATE)
+--------------------------------------------------------------------------------
+GeoGebra : nextCharacter/prevCharacter descend into the first/last child field of
+           an InternalNode (fraction, power, subscript, root, sum, integral,
+           array). So a single Right press from before a fraction enters its
+           numerator field; from the end of the numerator it exits to the
+           denominator; prefix tokens like \sqrt{ / ^ / _ are crossed in one step
+           because they are not characters but field structure. Placeholders are
+           skipped (skipPlaceholders) or not, depending on context. Integrals have
+           a special prev/next order (variable -> integrand -> upper -> lower).
+arcane   : CaretNav.left/right step between adjacent slots in source order. Slots
+           are the union of every Text start..end (character positions) plus
+           Group/Root/BigOp start/end boundaries. Fraction numerator/denominator
+           contribute only their inner Text slots, NOT the "/" jump as a single
+           structural step, and there is no notion of "enter numerator, then exit
+           to denominator".
+Delta    :  For simple rows both behave the same (char-by-char). For fractions,
+            powers, subscripts, roots, matrices and big-op limits, GeoGebra's
+            left/right is structural (one press per field) while arcane's is per
+            source character between existing glyphs, and the exact boundary
+            slots can differ (e.g. entering an empty numerator).
+           Fix: build slots from the *structure* (per field entry/exit), matching
+           GeoGebra's nextField/prevField including the integral field order.
+
+--------------------------------------------------------------------------------
+2.2  Up / Down  (LARGE)
+--------------------------------------------------------------------------------
+GeoGebra : upField/downField are purely structural, using Parameter up/down
+           indices declared per function template (FunctionTemplateCatalog):
+             FRAC      : down=D(1)->denominator, up=U(0)->numerator   (index0=num)
+             NROOT     : [down 0, up 1]                              (index0=body)
+             SUM_EQ    : [up 1, down 0] with 2 args (lower, upper)
+             PROD_EQ   : [up 1, down 0]
+             DEF_INT   : [up 1, down 0] plus IntegralHelper ordering
+             VECTOR    : [down 1, (0,2), up 1]
+           up from the *lower* field jumps to the upper field, down from upper to
+           lower. Matrix row change: checkMoveArray moves by +/-columns. Integrals
+           move integrand <-> limits in a defined order. Vertical moves always go
+           to offset 0 of the target field. If no rule, it climbs to the parent
+           and retries; at the root it returns false (no move).
+arcane   : CaretNav.vertical uses precomputed Relation(depth, upper, lower,
+           outerStart, outerEnd). A move is a candidate if the caret is inside the
+           *source range* of the relevant part (contains(lower) for up, etc.).
+           Picks the deepest matching relation, then nearest(part, i) chooses the
+           target slot by nearest x among slots within the part's source range.
+           Relation patterns:
+             Frac  : up=num, down=den
+             Pow   : up=exponent, down=base
+             Sub   : up=base, down=index
+             BigOp : up=sup, down=sub (when both present; arg index heuristics)
+           Root index/radicand have no relation. Group/Delimited/Row recurse.
+Delta    :  GeoGebra moves field-to-field (offset 0), nearest-x is NOT used;
+            arcane does a horizontal-nearest-x pick inside the target part.
+            GeoGebra declares rules per template (including vectors, root index,
+            matrix rows, integral order); arcane hard-codes a smaller set and
+            guesses big-op arg positions from arg count.
+            GeoGebra's matrix up/down changes row (same column) by +/-columns;
+            arcane has no matrix row relation at all.
+           Fix: mirror Parameter up/down indices per construct; move to offset 0
+           of the target field; add matrix row navigation and integral ordering;
+           decide whether nearest-x (MathQuill-like) is desired or not.
+
+--------------------------------------------------------------------------------
+2.3  Integral navigation  (MODERATE, specialised in GeoGebra)
+--------------------------------------------------------------------------------
+GeoGebra : IntegralHelper defines field indices INTEGRAND, LOWER_LIMIT,
+           UPPER_LIMIT, VARIABLE. Left/right within an integral cycles
+           variable -> integrand -> upper -> lower; up/down crosses
+           integrand <-> limits; all handled in CursorController.
+arcane   : BigOp args are [integrand, ?, sub, sup] by index heuristics in
+           DisplayToMath/CaretNav; no dedicated integral field ordering.
+Delta    :  Field order and up/down semantics for integrals are not reproduced.
+           Fix: implement the integral field order and vertical transition rules.
+
+--------------------------------------------------------------------------------
+2.4  Empty fields / placeholders  (MODERATE)
+--------------------------------------------------------------------------------
+GeoGebra : PlaceholderNode/CharPlaceholderNode are real nodes; the caret can sit
+           in an empty numerator, exponent, matrix cell, etc. Navigation enters
+           and leaves them; typing fills them.
+arcane   : An empty part has no Text and therefore contributes no interior slot;
+           the caret can only sit at the part's start/end (from Group/Root/BigOp
+           boundaries or the linear string). Empty fraction parts are drawn from
+           the parent Fraction but have no dedicated caret stop inside.
+Delta    :  Cannot reliably place the caret "inside" an empty construct.
+           Fix: add synthetic slots for every field (even empty), matching
+           GeoGebra's field-entry positions.
+
+--------------------------------------------------------------------------------
+2.5  Tap / hit testing & scrolling  (SMALL)
+--------------------------------------------------------------------------------
+GeoGebra : MathFieldController walks BoxPositions (from the JLaTeXMath layout) to
+           find the closest caret; getHorizontalScroll keeps the caret within the
+           field with a left padding = min(PADDING_LEFT_SCROLL, parentWidth/3).
+arcane   : CaretNav.seek(x, baselineY) minimises |sx-x| + 0.4*|center-y| over
+           source slots; MathView.ensureCaretVisible scrolls with pad 2*dp and
+           clamps to [0, width-available].
+Delta    :  Similar intent; cost weighting (0.4 vertical) and the exact padding
+            constant differ; arcane uses 2*dp vs PADDING_LEFT_SCROLL.
+           Fix: align the padding constant and, if needed, the cost function.
+
+--------------------------------------------------------------------------------
+2.6  Blink / focus  (NONE)
+--------------------------------------------------------------------------------
+Both blink the caret at 500 ms and restart the solid phase after an edit
+(MathView.BLINK_MS vs MathQuill setInterval 500). Effectively identical.
+
+================================================================================
+PART 3 - QUANTITATIVE DELTA TABLE (constants)
+================================================================================
+Quantity                     GeoGebra / TeX        arcane            Match?
+--------------------------------------------------------------------------------
+script factor                0.700                 0.70              YES
+script-script factor         0.500                 (none, stays 0.7) NO
+axis height                  0.25                  0.25              YES
+rule thickness               0.04                  0.045             close
+fraction NUM1 (display)      0.676508              0.13 gap          NO
+fraction DENOM1 (display)    0.685951              0.13 gap          NO
+fraction NUM2 (text, rule)   0.393732              0.13 gap          NO
+fraction DENOM2 (text)       0.344841              0.13 gap          NO
+sup shift display SUP1       0.412892              0.45              close
+sup shift text SUP2          0.362892              0.45              NO
+sub shift SUB1               0.15                  0.22              NO
+sub shift SUB2               0.247217              0.22              close
+big-op spacing1              0.111112              0.15              NO
+big-op spacing2              0.166667              0.15              NO
+big-op spacing3              0.2                   0.15              NO
+big-op spacing4              0.6                   0.15              NO
+big-op spacing5              0.1                   (none)            NO
+thin space                   3 mu = 1/6 em         1/6 em            YES
+medium space                 4 mu = 2/9 em         2/9 em            YES
+thick space                  5 mu = 5/18 em        5/18 em           YES
+glue decision table          full 8x8xstyle        subset            NO
+matrix col gap               ~1.0 em (arraycolsep) 0.8 em           close
+matrix row gap               jot-based ~0.3 em     0.35 em           close
+matrix cell alignment        centred per column    left              NO
+delimiter span pad           from glyph metrics    0.2 em            NO
+radical sign width           from glyph            0.55 em           NO
+font face                    Computer Modern        Android Serif     NO
+
+================================================================================
+PART 4 - PRIORITISED WORK TO MAKE THEM IDENTICAL
+================================================================================
+Rendering
+  R1. Port TeX size/style ladder: TEXTFACTOR/SCRIPTFACTOR/SCRIPTSCRIPTFACTOR and
+      pass a style level through MathLayout so nested scripts shrink (0.7 -> 0.5).
+  R2. Replace fraction gaps with NUM1/NUM2/NUM3/DENOM1/DENOM2 + clearance; drop the
+      0.95 down-scale and the fixed FRAC_GAP/FRAC_PAD; thickness 0.04.
+  R3. Use style-dependent SUP1/SUP2/SUP3, SUB1/SUB2 plus the 4/5 x-height clamps
+      and a ~0.05 em scriptspace instead of fixed 0.45/0.22/0.02.
+  R4. Port BigOpSpacing1..5 + the display/text switch (limits above vs beside).
+  R5. Port the full Glue table and an atom-class model (ORD/OP/BIN/REL/OPEN/
+      CLOSE/PUNCT/INNER) with style-dependent suppression.
+  R6. Derive radical and fence/delimiter geometry from the actual glyph metrics;
+      centre matrix cells per column; use arraycolsep/jot-equivalent spacing.
+  R7. (Optional, for pixel parity) unify the math font. Otherwise alignment of
+      the constants above is the best achievable.
+
+Navigation
+  N1. Adopt a structural caret position (tree path + field offset with an explicit
+      empty placeholder) instead of a bare source index, OR make the slot set a
+      faithful projection of GeoGebra's fields (including empty fields).
+  N2. Implement field-entry left/right (enter first field, exit to next field),
+      including the integral field order (variable -> integrand -> upper -> lower).
+  N3. Implement up/down from the Parameter up/down indices per construct
+      (frac, root index, pow/sub, sum/prod, vector, integral), moving to offset 0
+      of the target field; add matrix row navigation (+/- columns).
+  N4. Add synthetic caret slots for empty fields so the caret can sit inside an
+      empty numerator/exponent/matrix cell.
+  N5. Align tap/scroll constants with MathFieldController where exact behaviour
+      is wanted.
+
+================================================================================
+END
+================================================================================

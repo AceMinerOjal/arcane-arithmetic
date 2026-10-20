@@ -6,6 +6,7 @@ import java.util.function.DoubleUnaryOperator;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class EquationSolverTest {
 
@@ -56,6 +57,17 @@ class EquationSolverTest {
         Complex[] r = EquationSolver.polynomialRoots(new double[] {1, 0, 1});
         assertHasRoot(r, 0.0, 1.0);
         assertHasRoot(r, 0.0, -1.0);
+    }
+
+    @Test
+    void quadraticSmallRootKeepsPrecision() {
+        // b^2 >> 4ac: the -b + sqrt(disc) branch cancels and loses the small root.
+        Complex[] r = EquationSolver.polynomialRoots(new double[] {1, -1e8, 1});
+        double best = Double.MAX_VALUE;
+        for (Complex c : r) {
+            best = Math.min(best, Math.abs(c.re() - 1e-8));
+        }
+        assertTrue(best < 1e-14, "small root precision lost, error=" + best);
     }
 
     @Test

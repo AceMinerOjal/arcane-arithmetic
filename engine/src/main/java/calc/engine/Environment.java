@@ -10,6 +10,8 @@ import java.util.Set;
  * Variable storage, Ans/PreAns, independent memory M and settings (guide
  * section 4). Resolution is case-insensitive; reserved names: pi, e, ans,
  * preans, m and the default slots A..F, X, Y (unset slots read as 0).
+ * Euler's constant is the lowercase {@code e}; the uppercase {@code E} is the
+ * storage slot, so the two never collide.
  */
 public final class Environment {
 
@@ -22,10 +24,14 @@ public final class Environment {
     private int digits = 10;
 
     public Number get(String rawName) {
+        // Euler's constant is the lowercase "e"; uppercase "E" is a storage slot,
+        // so they must not collapse onto each other during case folding.
+        if ("e".equals(rawName)) {
+            return new Decimal(Math.E);
+        }
         String n = rawName.toLowerCase(Locale.ROOT);
         switch (n) {
             case "pi", "π" -> { return new Decimal(Math.PI); }
-            case "e" -> { return new Decimal(Math.E); }
             case "ans" -> { return require(ans, "Ans"); }
             case "preans" -> { return require(preAns, "PreAns"); }
             default -> { }

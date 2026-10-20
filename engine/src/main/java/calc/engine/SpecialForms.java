@@ -18,6 +18,12 @@ import java.util.List;
  */
 public final class SpecialForms {
 
+    /** Upper bound on sum/prod terms so a runaway range can never hang the app. */
+    private static final long MAX_ITERATIONS = 10_000_000L;
+
+    /** Function-evaluation budget for one adaptive integral. */
+    private static final int MAX_INTEGRAL_EVALS = 200_000;
+
     private SpecialForms() {}
 
     @FunctionalInterface
@@ -46,6 +52,9 @@ public final class SpecialForms {
         if (to < from) {
             return sum ? Rational.ofLong(0) : Rational.ofLong(1);
         }
+        if (to - from >= MAX_ITERATIONS) {
+            throw new CalcException(CalcException.Kind.TIMEOUT, "Time Out");
+        }
         Number acc = sum ? Rational.ofLong(0) : Rational.ofLong(1);
         Number saved = env.peek(var);
         try {
@@ -67,7 +76,14 @@ public final class SpecialForms {
         String var = varName(args.get(1));
         double a = args.get(2).eval(env).toDecimal();
         double b = args.get(3).eval(env).toDecimal();
-        Fn f = binder(env, var, args.get(0));
+        Fn raw = binder(env, var, args.get(0));
+        int[] evals = {0};
+        Fn f = x -> {
+            if (++evals[0] > MAX_INTEGRAL_EVALS) {
+                throw new CalcException(CalcException.Kind.TIMEOUT, "Time Out");
+            }
+            return raw.at(x);
+        };
         double result = adaptive(f, a, b, 1e-10, 50);
         if (Double.isNaN(result) || Double.isInfinite(result)) {
             throw new CalcException(CalcException.Kind.TIMEOUT, "Time Out");
@@ -133,36 +149,62 @@ public final class SpecialForms {
     }
 
     private static double bisect(Fn f, double lo, double hi) {
+        if (brackets(f, lo, hi)) {
+            return bisectBetween(f, lo, hi);
+        }
+        // Newton failed to converge; widen the search outward in increasing
+        // radius until a sign change brackets a root. Bounded so it always ends.
+        final int samples = 4000;
+        for (double r : new double[] {10.0, 1e3, 1e6}) {
+            double prevX = -r;
+            double prevF = f.at(prevX);
+            for (int i = 1; i <= samples; i++) {
+                double x = -r + 2 * r * i / samples;
+                double fx = f.at(x);
+                if (!Double.isNaN(prevF) && !Double.isNaN(fx)) {
+                    if (prevF == 0.0) {
+                        return prevX;
+                    }
+                    if (prevF * fx < 0) {
+                        return bisectBetween(f, prevX, x);
+                    }
+                }
+                prevX = x;
+                prevF = fx;
+            }
+        }
+        return Double.NaN;
+    }
+
+    /** True when {@code [lo, hi]} contains a sign change (or an exact endpoint root). */
+    private static boolean brackets(Fn f, double lo, double hi) {
         double flo = f.at(lo);
         double fhi = f.at(hi);
-        if (Double.isNaN(flo) || Double.isNaN(fhi) || flo * fhi > 0) {
-            double step = 0.5;
-            lo = -1;
-            flo = f.at(lo);
-            for (double b = 1; b <= 1e6; b += step) {
-                hi = b;
-                fhi = f.at(hi);
-                if (!Double.isNaN(fhi) && flo * fhi <= 0) {
-                    break;
-                }
-                lo = -b;
-                flo = f.at(lo);
-                if (!Double.isNaN(flo) && flo * fhi <= 0) {
-                    double t = lo;
-                    lo = hi;
-                    hi = t;
-                    break;
-                }
-            }
+        return !Double.isNaN(flo) && !Double.isNaN(fhi)
+                && (flo == 0.0 || fhi == 0.0 || flo * fhi < 0);
+    }
+
+    private static double bisectBetween(Fn f, double lo, double hi) {
+        double flo = f.at(lo);
+        double fhi = f.at(hi);
+        if (flo == 0.0) {
+            return lo;
+        }
+        if (fhi == 0.0) {
+            return hi;
         }
         for (int i = 0; i < 200; i++) {
             double mid = (lo + hi) / 2;
+            if (mid == lo || mid == hi) {
+                return mid; // exhausted double precision
+            }
             double fm = f.at(mid);
-            if (fm == 0.0 || (hi - lo) < 1e-14) {
+            if (fm == 0.0 || Math.abs(hi - lo) < 1e-15 * (1 + Math.abs(mid))) {
                 return mid;
             }
             if (flo * fm < 0) {
                 hi = mid;
+                fhi = fm;
             } else {
                 lo = mid;
                 flo = fm;

@@ -26,7 +26,10 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = '0.1.0'
-        resourceConfigurations += ['en']
+    }
+
+    androidResources {
+        localeFilters += ['en']
     }
 
     signingConfigs {
@@ -41,6 +44,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            // So a debug build can be installed alongside a release build.
+            applicationIdSuffix = '.debug'
+            versionNameSuffix = '-debug'
+        }
         release {
             minifyEnabled = true
             shrinkResources = true
@@ -52,6 +60,17 @@ android {
         }
     }
 
+    lint {
+        abortOnError = true
+        checkReleaseBuilds = true
+    }
+
+    testOptions {
+        unitTests.all {
+            it.useJUnitPlatform()
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -60,4 +79,9 @@ android {
 
 dependencies {
     implementation project(':engine')
+    implementation project(':retex')
+
+    testImplementation platform(libs.junit.bom)
+    testImplementation libs.junit.jupiter
+    testRuntimeOnly libs.junit.platform.launcher
 }

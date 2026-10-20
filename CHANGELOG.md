@@ -66,9 +66,34 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Graph function plots now break at vertical asymptotes that never change sign
   (e.g. `1/(x-3)^2`) and stop tracing once a point is a full viewport height
   outside the window, instead of bridging the pole.
-
-### Fixed
 - Graph share caption no longer uses the old "AndCalc" name.
+- `E` is now the storage slot and lowercase `e` is Euler's constant (they no
+  longer collide in the environment).
+- Non-finite literals (e.g. `1E400`) raise Math ERROR instead of leaking
+  `Infinity` into results.
+- `solve()` bisection no longer reverses its bracket and returns a non-root.
+- `asinh`/`acosh` no longer overflow for large magnitudes; `acosh` is stable
+  near 1.
+- `int`/`intg` raise Range ERROR instead of saturating to `Long.MAX_VALUE`.
+- `rnd` rounds on the decimal boundary (2.675 → 2.68 at 2 digits) rather than
+  expanding the binary value.
+- Poisson with λ = 0 is a valid degenerate distribution instead of NaN;
+  hypergeometric CDF validates its parameters like the PDF.
+- Base-N shifts outside the word size raise Range ERROR instead of silently
+  wrapping (`n mod 64`).
+- The quadratic solver's small root keeps full precision when `b² ≫ 4ac`.
+- Graph analysis no longer reports vertical asymptotes as roots.
+- Main calculator state (Ans chain, expression, replay) and the GRAPH session
+  (plots + sliders) survive rotation; specialist modes keep their inputs.
+- Variables edited on the VARIABLES screen are no longer reverted by a stale
+  in-memory environment when returning to the calculator.
+
+### Changed
+- `MainActivity` is locked to portrait: the fixed 6-row keypad cannot offer
+  usable touch targets in a short landscape window (graph and data screens
+  still rotate). Dialogs are dismissed on teardown; graph edits are debounced.
+- Release builds get a `calc.and.debug` application id so debug and release can
+  be installed side by side; CI now uploads the release APK and reports.
 
 ## Milestones (pre-release)
 

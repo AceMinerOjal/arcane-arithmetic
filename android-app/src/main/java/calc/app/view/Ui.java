@@ -86,8 +86,8 @@ public final class Ui {
         };
     }
 
-    /** A scrollable, monospace, read-only text dialog. */
-    public static void dialog(Context c, String title, String body) {
+    /** A scrollable, monospace, read-only text dialog. Returns it for tracking. */
+    public static AlertDialog dialog(Context c, String title, String body) {
         TextView tv = new TextView(c);
         tv.setText(body);
         tv.setTextColor(Palette.text);
@@ -95,10 +95,12 @@ public final class Ui {
         tv.setPadding(dp(c, 16), dp(c, 12), dp(c, 16), dp(c, 12));
         ScrollView sc = new ScrollView(c);
         sc.addView(tv);
-        new AlertDialog.Builder(c)
+        AlertDialog dialog = new AlertDialog.Builder(c)
                 .setTitle(title)
                 .setView(sc)
                 .setPositiveButton("Close", (DialogInterface d, int which) -> { })
-                .show();
+                .create();
+        dialog.show();
+        return dialog;
     }
 }

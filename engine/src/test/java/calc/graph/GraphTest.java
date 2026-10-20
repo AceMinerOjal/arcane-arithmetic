@@ -267,6 +267,16 @@ class GraphTest {
     }
 
     @Test
+    void analyzerDoesNotReportPoleAsRoot() {
+        Environment env = new Environment();
+        // 1/(x-3) changes sign across x=3 but has no root there.
+        Expression f = new Expression("1/(x-3)", env);
+        GraphWindow w = new GraphWindow(-5, 5, -5, 5);
+        assertTrue(Analyzer.roots(f, w).isEmpty(),
+                "a vertical asymptote must not be reported as a root");
+    }
+
+    @Test
     void analyzerFindsIntersection() {
         Environment env = new Environment();
         Expression f = new Expression("x", env);

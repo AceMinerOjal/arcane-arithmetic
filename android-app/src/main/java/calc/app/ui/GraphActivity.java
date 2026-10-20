@@ -138,6 +138,15 @@ public class GraphActivity extends BaseActivity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         setContentView(root);
 
+        // On a configuration change the saved instance state (restored in
+        // onRestoreInstanceState) rebuilds the session, so seeding from the
+        // intent here would duplicate the plot row on every rotation.
+        if (savedInstanceState == null) {
+            seedInitialPlots();
+        }
+    }
+
+    private void seedInitialPlots() {
         String seed = getIntent().getStringExtra("expr");
         if (seed != null && !seed.trim().isEmpty()) {
             seed = seed.trim();
@@ -176,8 +185,15 @@ public class GraphActivity extends BaseActivity {
         }
     }
 
+    @SuppressWarnings("deprecation")
     private void applyInsets() {
-        root.setPadding(0, 0, 0, 0);
+        // The theme is fullscreen; honour display cutouts so the toolbar is not
+        // hidden under a notch in landscape.
+        root.setOnApplyWindowInsetsListener((v, insets) -> {
+            v.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
+                    insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
+            return insets;
+        });
     }
 
     @Override
@@ -188,6 +204,11 @@ public class GraphActivity extends BaseActivity {
             exprs.add(row.text());
         }
         outState.putStringArrayList("graph_exprs", exprs);
+        ArrayList<String> sl = new ArrayList<>();
+        for (Slider s : sliders) {
+            sl.add(s.name + "=" + s.value + ";" + s.min + ";" + s.max + ";" + s.step);
+        }
+        outState.putStringArrayList("graph_sliders", sl);
         outState.putBoolean("graph_grid", graphView.gridOn());
         outState.putBoolean("graph_trace", graphView.isTraceOn());
         outState.putString("graph_xunit", graphView.xUnit().name());
@@ -204,17 +225,25 @@ public class GraphActivity extends BaseActivity {
         if (savedInstanceState == null) {
             return;
         }
-        ArrayList<String> exprs = savedInstanceState.getStringArrayList("graph_exprs");
-        if (exprs != null && plots != null) {
-            for (int i = 0; i < Math.min(exprs.size(), plots.size()); i++) {
-                try {
-                    plots.get(i).setText(exprs.get(i));
-                } catch (Exception ignored) {
+        ArrayList<String> slidersSaved = savedInstanceState.getStringArrayList("graph_sliders");
+        if (slidersSaved != null) {
+            for (String s : slidersSaved) {
+                Slider slider = parseSliderState(s);
+                if (slider != null) {
+                    addSliderRow(slider);
                 }
+            }
+            applySliders();
+        }
+        ArrayList<String> exprs = savedInstanceState.getStringArrayList("graph_exprs");
+        if (exprs != null) {
+            for (String e : exprs) {
+                addPlotRow(e);
             }
         }
         graphView.setGrid(savedInstanceState.getBoolean("graph_grid", graphView.gridOn()));
         graphView.setTrace(savedInstanceState.getBoolean("graph_trace", graphView.isTraceOn()));
+        traceOn = graphView.isTraceOn();
         graphView.setXUnit(parseXUnit(savedInstanceState.getString("graph_xunit")));
         graphView.setWindow(new GraphWindow(
                 savedInstanceState.getDouble("wx0", -10),
@@ -223,6 +252,25 @@ public class GraphActivity extends BaseActivity {
                 savedInstanceState.getDouble("wy1", 10)));
         graphView.invalidate();
         scheduleRecompile();
+    }
+
+    private static Slider parseSliderState(String s) {
+        try {
+            int eq = s.indexOf('=');
+            if (eq <= 0) {
+                return null;
+            }
+            String[] parts = s.substring(eq + 1).split(";");
+            Slider slider = Slider.of(s.substring(0, eq), Double.parseDouble(parts[0]));
+            if (parts.length >= 4) {
+                slider.min = Double.parseDouble(parts[1]);
+                slider.max = Double.parseDouble(parts[2]);
+                slider.step = Double.parseDouble(parts[3]);
+            }
+            return slider;
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     @Override
@@ -254,6 +302,7 @@ public class GraphActivity extends BaseActivity {
             case "\u2318" -> {
                 graphView.setBoxZoomArmed(true);
                 graphView.setTraceOn(false);
+                traceOn = false;
                 toast(getString(R.string.graph_drag_zoom));
             }
             case "\u25c9" -> {
@@ -299,16 +348,16 @@ public class GraphActivity extends BaseActivity {
         int colorIndex = plots.size() % PlotPalette.COLORS.length;
         PlotRow row = new PlotRow(this, raw, colorIndex, new PlotRow.Listener() {
             @Override public void onChanged() {
-                recompile();
+                scheduleRecompile();
             }
             @Override public void onDeleted(PlotRow r) {
                 plots.remove(r);
-                recompile();
+                scheduleRecompile();
             }
         });
         plots.add(row);
         plotRows.addView(row);
-        recompile();
+        scheduleRecompile();
     }
 
     /**
@@ -756,7 +805,7 @@ public class GraphActivity extends BaseActivity {
     // ----------------------------------------------------------------- misc
 
     private void dialog(String title, String body) {
-        Ui.dialog(this, title, body);
+        track(Ui.dialog(this, title, body));
     }
 
     private void toast(String s) {

@@ -53,6 +53,7 @@ public class RatioActivity extends BaseActivity {
                 android.R.layout.simple_spinner_dropdown_item, UNKNOWN);
         a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         unknown.setAdapter(a);
+        keepSpinner(unknown);
         root.addView(label("Unknown term"));
         root.addView(unknown);
 
@@ -65,6 +66,7 @@ public class RatioActivity extends BaseActivity {
             fields[i].setInputType(InputType.TYPE_CLASS_NUMBER
                     | InputType.TYPE_NUMBER_FLAG_DECIMAL
                     | InputType.TYPE_NUMBER_FLAG_SIGNED);
+            keep(fields[i]);
             root.addView(label(names[i]));
             root.addView(fields[i]);
         }
@@ -91,6 +93,7 @@ public class RatioActivity extends BaseActivity {
         root.addView(results);
 
         setContentView(root);
+        restoreInputs(savedInstanceState);
     }
 
     private void solve() {

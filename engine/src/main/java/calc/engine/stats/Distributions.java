@@ -73,6 +73,9 @@ public final class Distributions {
         if (k < 0 || lambda < 0) {
             throw new CalcException(CalcException.Kind.MATH, "Math ERROR");
         }
+        if (lambda == 0.0) {
+            return k == 0 ? 1 : 0; // degenerate point mass at 0
+        }
         return Math.exp(-lambda + k * Math.log(lambda) - logFactorial(k));
     }
 
@@ -82,6 +85,9 @@ public final class Distributions {
         }
         if (k < 0) {
             return 0;
+        }
+        if (lambda == 0.0) {
+            return 1;
         }
         double sum = 0;
         for (int i = 0; i <= k; i++) {
@@ -127,6 +133,9 @@ public final class Distributions {
     }
 
     public static double hypergeometricCdf(int k, int N, int K, int n) {
+        if (N < 0 || K < 0 || K > N || n < 0 || n > N) {
+            throw new CalcException(CalcException.Kind.MATH, "Math ERROR");
+        }
         int lo = Math.max(0, n - (N - K));
         if (k < lo) {
             return 0;

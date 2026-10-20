@@ -42,13 +42,14 @@ public final class CaretNav {
                             int outerStart, int outerEnd) {
     }
 
-    private final CaretMap map;
+    private final CaretPositions map;
     private final int len;
     private final List<Integer> slots;
     private final boolean[] isSlot;
     private final List<Relation> relations;
 
-    private CaretNav(CaretMap map, List<Integer> slots, boolean[] isSlot, List<Relation> relations) {
+    private CaretNav(CaretPositions map, List<Integer> slots, boolean[] isSlot,
+            List<Relation> relations) {
         this.map = map;
         this.len = map.length() - 1;
         this.slots = slots;
@@ -57,7 +58,7 @@ public final class CaretNav {
     }
 
     /** Builds the navigator for a display {@code tree} laid out as {@code map}. */
-    public static CaretNav of(DisplayNode tree, CaretMap map) {
+    public static CaretNav of(DisplayNode tree, CaretPositions map) {
         TreeSet<Integer> set = new TreeSet<>();
         collect(tree, set);
         set.add(0);

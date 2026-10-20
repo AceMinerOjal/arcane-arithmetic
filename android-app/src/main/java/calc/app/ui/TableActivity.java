@@ -91,6 +91,7 @@ public class TableActivity extends BaseActivity {
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
         setContentView(root);
+        restoreInputs(savedInstanceState);
     }
 
     private void generate() {
@@ -153,7 +154,7 @@ public class TableActivity extends BaseActivity {
         e.setHintTextColor(Palette.subtext0);
         e.setTextColor(Palette.text);
         e.setInputType(InputType.TYPE_CLASS_TEXT);
-        return e;
+        return keep(e);
     }
 
     private int dp(int v) {

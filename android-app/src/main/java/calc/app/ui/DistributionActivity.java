@@ -68,6 +68,7 @@ public class DistributionActivity extends BaseActivity {
         ArrayAdapter<String> ta = new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, TYPES);
         ta.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         type.setAdapter(ta);
+        keepSpinner(type);
         type.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) {
                 relabel(pos);
@@ -87,6 +88,7 @@ public class DistributionActivity extends BaseActivity {
             e.setInputType(InputType.TYPE_CLASS_TEXT);
             labels[i] = l;
             fields[i] = e;
+            keep(e);
             root.addView(l);
             root.addView(e);
         }
@@ -112,6 +114,7 @@ public class DistributionActivity extends BaseActivity {
 
         setContentView(root);
         relabel(0);
+        restoreInputs(savedInstanceState);
     }
 
     private void relabel(int pos) {

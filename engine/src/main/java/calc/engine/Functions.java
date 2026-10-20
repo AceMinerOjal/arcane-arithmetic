@@ -93,6 +93,14 @@ public final class Functions {
         return b.longValueExact();
     }
 
+    /** Truncating (or flooring) integer part, with a Range ERROR instead of saturation. */
+    private static Rational integralPart(double v, boolean floor) {
+        if (!(Math.abs(v) < 9.223372036854775e18)) {
+            throw new CalcException(CalcException.Kind.RANGE, "Range ERROR");
+        }
+        return Rational.ofLong((long) (floor ? Math.floor(v) : v));
+    }
+
     private static BigInteger factorialBI(BigInteger n) {
         if (n.signum() < 0) {
             throw new CalcException(CalcException.Kind.MATH, "Math ERROR");
@@ -139,12 +147,23 @@ public final class Functions {
         def("sinh", 1, 1, (a, env) -> Numbers.checked(Math.sinh(d(a[0]))));
         def("cosh", 1, 1, (a, env) -> Numbers.checked(Math.cosh(d(a[0]))));
         def("tanh", 1, 1, (a, env) -> Numbers.checked(Math.tanh(d(a[0]))));
-        def("asinh", 1, 1, (a, env) -> Numbers.checked(Math.log(d(a[0]) + Math.sqrt(d(a[0]) * d(a[0]) + 1.0))));
+        def("asinh", 1, 1, (a, env) -> {
+            double x = d(a[0]);
+            // log|x + sqrt(x^2+1)|; hypot avoids overflow and the sign keeps
+            // precision for negative x (x + sqrt(x^2+1) cancels toward 0).
+            return Numbers.checked(Math.copySign(Math.log(Math.abs(x) + Math.hypot(x, 1.0)), x));
+        });
         def("acosh", 1, 1, (a, env) -> {
-            if (d(a[0]) < 1.0) {
+            double x = d(a[0]);
+            if (!(x >= 1.0)) {
                 throw new CalcException(CalcException.Kind.MATH, "Math ERROR");
             }
-            return Numbers.checked(Math.log(d(a[0]) + Math.sqrt(d(a[0]) * d(a[0]) - 1.0)));
+            if (x > 1e150) {
+                return Numbers.checked(Math.log(x) + Math.log(2.0));
+            }
+            // log1p((x-1) + sqrt(x-1)*sqrt(x+1)) is stable near x = 1.
+            double t = x - 1.0;
+            return Numbers.checked(Math.log1p(t + Math.sqrt(t) * Math.sqrt(t + 2.0)));
         });
         def("atanh", 1, 1, (a, env) -> {
             double v = d(a[0]);
@@ -229,17 +248,25 @@ public final class Functions {
             return new Rational(l, BigInteger.ONE);
         });
 
-        def("int", 1, 1, (a, env) -> Rational.ofLong((long) d(a[0])));
-        def("intg", 1, 1, (a, env) -> Rational.ofLong((long) Math.floor(d(a[0]))));
+        def("int", 1, 1, (a, env) -> integralPart(d(a[0]), false));
+        def("intg", 1, 1, (a, env) -> integralPart(d(a[0]), true));
         def("sign", 1, 1, (a, env) -> Rational.ofLong(a[0].signum()));
         def("rnd", 1, 1, (a, env) -> {
             double v = d(a[0]);
+            if (!Double.isFinite(v)) {
+                throw new CalcException(CalcException.Kind.MATH, "Math ERROR");
+            }
             int digits = env.digits();
+            // BigDecimal(double) expands the exact binary value (2.675 -> 2.67499..);
+            // go through the shortest decimal string so ties round as users expect.
             java.math.BigDecimal bd = digits > 0
-                    ? new java.math.BigDecimal(v).setScale(digits, java.math.RoundingMode.HALF_UP)
-                    : new java.math.BigDecimal(v).round(new java.math.MathContext(10));
+                    ? new java.math.BigDecimal(Double.toString(v)).setScale(digits, java.math.RoundingMode.HALF_UP)
+                    : new java.math.BigDecimal(Double.toString(v)).round(new java.math.MathContext(10));
             double r = bd.doubleValue();
-            return r == Math.rint(r) ? Rational.ofLong((long) r) : new Decimal(r);
+            if (r == Math.rint(r) && Math.abs(r) < 9.223372036854775e18) {
+                return Rational.ofLong((long) r);
+            }
+            return Numbers.checked(r);
         });
 
         def("rand", 0, 0, (a, env) -> Numbers.checked(Math.random()));

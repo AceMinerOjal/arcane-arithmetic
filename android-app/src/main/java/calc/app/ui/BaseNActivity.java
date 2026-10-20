@@ -91,6 +91,7 @@ public class BaseNActivity extends BaseActivity {
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
         setContentView(root);
+        restoreInputs(savedInstanceState);
     }
 
     private interface BinOp {
@@ -152,7 +153,7 @@ public class BaseNActivity extends BaseActivity {
         e.setHintTextColor(Palette.subtext0);
         e.setTextColor(Palette.text);
         e.setInputType(InputType.TYPE_CLASS_TEXT);
-        return e;
+        return keep(e);
     }
 
     private Spinner spinner(String[] values) {
@@ -161,7 +162,7 @@ public class BaseNActivity extends BaseActivity {
                 android.R.layout.simple_spinner_dropdown_item, values);
         a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         s.setAdapter(a);
-        return s;
+        return keepSpinner(s);
     }
 
     private Button button(String text, View.OnClickListener l) {

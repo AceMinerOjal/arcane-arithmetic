@@ -3,7 +3,6 @@ package calc.app.view;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
-import android.graphics.Typeface;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.AttributeSet;
@@ -12,23 +11,25 @@ import android.view.View;
 
 import calc.engine.display.DisplayNode;
 import calc.engine.display.math.DisplayToMath;
-import calc.math.Box;
-import calc.math.CaretMap;
 import calc.math.CaretNav;
-import calc.math.MathLayout;
 import calc.math.MathNode;
 
 /**
- * Editable 2D "natural textbook" math view. The layout and drawing are the same
- * central engine used everywhere else ({@link MathLayout} + {@link MathRenderer}):
- * a {@link DisplayNode} tree is converted to a {@link MathNode} tree, laid out
- * into a {@link Box} tree and drawn. A {@link CaretMap} recovers a caret position
- * for any source index so the line stays editable, and a {@link CaretNav} turns
- * arrow keys and taps into structural caret moves.
+ * Editable 2D "natural textbook" math view. The line is typeset by the vendored
+ * GeoGebra renderer ({@link TexMath}) so it is pixel-identical to GeoGebra, and
+ * the caret is GeoGebra's own: a marker is embedded at the caret's source index
+ * and its box position is read back from the typeset output
+ * ({@link TexCaretMap}), so the caret lands exactly on the glyphs.
  *
- * <p>The caret mirrors GeoGebra's math field (MathQuill): a thin bar that blinks
- * on a 500&nbsp;ms cycle, is made solid again on every edit, and stops blinking
- * when the view is detached or hidden.
+ * <p>The view keeps a simple {@code DisplayNode + int cursor} model on the
+ * outside: {@link #setContent} takes the tree and a source caret index, the
+ * {@code cursorXxx} methods choose which index a key should move to, and
+ * {@link OnCaretMoved} reports taps. Under the hood navigation
+ * ({@link CaretNav}) runs over {@link TexCaretMap}, so arrow keys and taps use
+ * the same geometry GeoGebra renders.
+ *
+ * <p>The caret blinks on GeoGebra/MathQuill's 500&nbsp;ms cycle, is made solid
+ * again on every edit, and stops blinking when detached or hidden.
  */
 public class MathView extends View {
 
@@ -40,13 +41,11 @@ public class MathView extends View {
     /** Blink half-period, matching MathQuill's {@code setInterval(this.blink, 500)}. */
     private static final long BLINK_MS = 500L;
 
-    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint caretPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Typeface roman = Typeface.SERIF;
-    private final Typeface italic = Typeface.create(Typeface.SERIF, Typeface.ITALIC);
-    private final AndroidMetrics metrics;
     private final float dp;
     private float padPx;
+    private float emPx;
+    private int textColor = Palette.text;
 
     private DisplayNode tree;
     private int cursor;
@@ -66,10 +65,12 @@ public class MathView extends View {
         }
     };
 
-    private Box root;
-    private CaretMap caret;
+    private TexCaretMap texCaret;
     private CaretNav nav;
-    private float emPx;
+    /** Layout identity of {@link #texCaret}; null forces a rebuild. */
+    private DisplayNode lastTree;
+    private int lastLen = -1;
+    private double lastSize = -1;
     private OnCaretMoved caretListener;
 
     public MathView(Context context) {
@@ -79,23 +80,21 @@ public class MathView extends View {
     public MathView(Context context, AttributeSet attrs) {
         super(context, attrs);
         dp = getResources().getDisplayMetrics().density;
-        paint.setTypeface(roman);
-        paint.setColor(Palette.text);
         caretPaint.setColor(Palette.green);
-        metrics = new AndroidMetrics(paint);
         setTextSizeSp(20f);
         padPx = 2f * dp;
     }
 
     public void setTextSizeSp(float sp) {
         emPx = sp * getResources().getDisplayMetrics().scaledDensity;
+        lastTree = null; // font size changed: rebuild the typeset line
         relayout();
         requestLayout();
         invalidate();
     }
 
     public void setTextColor(int color) {
-        paint.setColor(color);
+        textColor = color;
         invalidate();
     }
 
@@ -210,37 +209,63 @@ public class MathView extends View {
 
     private void relayout(int len) {
         if (tree == null) {
-            root = null;
-            caret = null;
+            texCaret = null;
             nav = null;
+            lastTree = null;
+            lastLen = -1;
             return;
         }
-        MathNode node = DisplayToMath.convert(tree);
-        root = MathLayout.layout(node, emPx, metrics);
-        caret = CaretMap.of(root, Math.max(len, tree.end()), metrics);
-        nav = CaretNav.of(tree, caret);
+        int sourceLen = Math.max(len, tree.end());
+        boolean reusable = texCaret != null && lastTree != null
+                && lastTree.equals(tree) && lastLen == sourceLen && lastSize == emPx;
+        if (!reusable) {
+            MathNode node = DisplayToMath.convert(tree);
+            texCaret = new TexCaretMap(node, sourceLen, emPx, true);
+            lastTree = tree;
+            lastLen = sourceLen;
+            lastSize = emPx;
+        }
+        nav = CaretNav.of(tree, texCaret);
+    }
+
+    /** The typeset line carrying the caret marker at the current cursor. */
+    private TexMath.Rendered display() {
+        return texCaret == null ? null : texCaret.render(cursor);
     }
 
     /** Left edge of the expression in view coordinates (mirrors {@link #onDraw}). */
-    private float originX() {
-        float available = getWidth() - 2f * padPx - getPaddingLeft() - getPaddingRight();
-        if (root.width <= available) {
-            return getPaddingLeft() + padPx + (available - (float) root.width);
+    private float originX(TexMath.Rendered r, float available) {
+        if (r.width <= available) {
+            return getPaddingLeft() + padPx + (float) (available - r.width);
         }
         return getPaddingLeft() + padPx - scroll;
     }
 
+    private float availableWidth() {
+        return getWidth() - 2f * padPx - getPaddingLeft() - getPaddingRight();
+    }
+
+    /** The line's baseline in view coordinates. */
+    private float baselineY(TexMath.Rendered r) {
+        return getPaddingTop() + padPx + (float) r.ascent;
+    }
+
     @Override
     public boolean onTouchEvent(MotionEvent event) {
-        if (root == null || nav == null) {
+        if (texCaret == null || nav == null) {
             return false;
         }
         if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
             return true;
         }
         if (event.getActionMasked() == MotionEvent.ACTION_UP) {
-            float localX = event.getX() - originX();
-            float localY = event.getY() - getPaddingTop() - padPx - (float) root.height;
+            TexMath.Rendered r = display();
+            if (r == null) {
+                return false;
+            }
+            float ox = originX(r, availableWidth());
+            float localX = event.getX() - ox;
+            float localY = event.getY() - baselineY(r);
             int index = nav.seek(localX, localY);
             if (caretListener != null) {
                 caretListener.onCaretMoved(index);
@@ -259,7 +284,8 @@ public class MathView extends View {
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         int width = MeasureSpec.getSize(widthMeasureSpec);
-        float h = root == null ? 0f : (float) (root.height + root.depth) + 2f * padPx;
+        TexMath.Rendered r = display();
+        float h = r == null ? 0f : (float) r.height() + 2f * padPx;
         h = Math.max(h, getSuggestedMinimumHeight());
         setMeasuredDimension(width, (int) Math.ceil(h) + getPaddingTop() + getPaddingBottom());
     }
@@ -267,40 +293,35 @@ public class MathView extends View {
     @Override
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-        if (root == null) {
+        TexMath.Rendered r = display();
+        if (r == null) {
             return;
         }
-        float available = getWidth() - 2f * padPx - getPaddingLeft() - getPaddingRight();
-        ensureCaretVisible(available);
-        float ox = originX();
-        float baseline = getPaddingTop() + padPx + (float) root.height;
-        MathRenderer.draw(canvas, root, ox, baseline, paint, roman, italic);
+        float available = availableWidth();
+        ensureCaretVisible(r, available);
+        float ox = originX(r, available);
+        float baseline = baselineY(r);
+        TexMath.draw(canvas, r, ox, baseline, textColor);
 
-        if (caretOn && cursor >= 0 && caret != null) {
-            float cx = caret.x(cursor);
-            if (!Float.isNaN(cx)) {
-                float x = ox + cx;
-                float cy = getPaddingTop() + padPx + (float) root.height + caret.baseline(cursor);
-                float ascent = caret.ascent(cursor);
-                float descent = caret.descent(cursor);
-                // An empty row has no glyphs to give the caret a height, so fall
-                // back to the font's strut (MathQuill keeps an invisible "c").
-                if (ascent + descent < emPx * 0.3f) {
-                    ascent = (float) metrics.ascent(emPx);
-                    descent = (float) metrics.descent(emPx);
-                }
-                caretPaint.setStrokeWidth(Math.max(dp, emPx * 0.06f));
-                canvas.drawLine(x, cy - ascent, x, cy + descent, caretPaint);
-            }
+        if (caretOn && cursor >= 0 && r.hasCaret) {
+            double sizePx = r.icon.getPointSize();
+            float x = (float) (ox + r.caretX * sizePx);
+            float top = (float) (baseline + r.caretTop() * sizePx);
+            float h = (float) (r.caretHeight() * sizePx);
+            // GeoGebra's caret is a hairline one em tall (0.8 em above the
+            // baseline, 0.2 below): TeXIcon.paintCursor draws max(1, h / 20).
+            float w = Math.max(1f, h / 20f);
+            canvas.drawRect(x, top, x + w, top + h, caretPaint);
         }
     }
 
-    private void ensureCaretVisible(float available) {
-        if (root == null || caret == null || cursor < 0) {
+    private void ensureCaretVisible(TexMath.Rendered r, float available) {
+        if (cursor < 0 || !r.hasCaret) {
+            scroll = 0f;
             return;
         }
-        float caretLocal = caret.x(cursor);
-        if (Float.isNaN(caretLocal) || root.width <= available) {
+        float caretLocal = (float) (r.caretX * r.icon.getPointSize());
+        if (r.width <= available) {
             scroll = 0f;
             return;
         }
@@ -311,6 +332,6 @@ public class MathView extends View {
         } else if (caretLocal > right) {
             scroll = caretLocal - available + 2f * padPx;
         }
-        scroll = Math.max(0f, Math.min(scroll, (float) root.width - available));
+        scroll = Math.max(0f, Math.min(scroll, (float) r.width - available));
     }
 }

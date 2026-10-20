@@ -82,12 +82,14 @@ public final class EquationSolver {
 
     private static Complex[] quadraticRoots(double a, double b, double c) {
         double disc = b * b - 4 * a * c;
-        Complex twoA = new Complex(2 * a, 0.0);
         if (disc >= 0) {
+            // Stable form: the -b +/- sqrt(disc) branch cancels, so compute
+            // q = -1/2 (b + sign(b) sqrt(disc)) once and use q/a and c/q.
             double s = Math.sqrt(disc);
-            return new Complex[] {
-                    (Complex) new Complex(-b + s, 0.0).div(twoA),
-                    (Complex) new Complex(-b - s, 0.0).div(twoA) };
+            double q = -0.5 * (b + Math.copySign(s, b));
+            double r1 = q / a;
+            double r2 = (q == 0.0) ? 0.0 : c / q;
+            return new Complex[] { new Complex(r1, 0.0), new Complex(r2, 0.0) };
         }
         double s = Math.sqrt(-disc);
         return new Complex[] {

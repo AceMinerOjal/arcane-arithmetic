@@ -21,8 +21,8 @@ import subprocess
 import sys
 import time
 
-PKG = 'calc.and'
-MAIN = 'calc.and/calc.app.ui.MainActivity'
+PKG = 'calc.and.debug'
+MAIN = 'calc.and.debug/calc.app.ui.MainActivity'
 UI = '/sdcard/ui.xml'
 
 PASS = []
@@ -97,9 +97,12 @@ def keytap(label_frag, r=0.8, exact=False):
 
 
 def main():
-    if not sh('devices', '-l'):
+    if not re.search(r'\tdevice$', sh('devices'), re.M):
         print('No device connected.')
         sys.exit(2)
+
+    # Start from a clean log buffer so the crash check below only sees this run.
+    sh('logcat', '-c')
 
     # ------------------------------------------------------------- 1. compute
     print('\n[1] compute 1 + 2 = 3')

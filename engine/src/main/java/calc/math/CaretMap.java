@@ -10,7 +10,7 @@ package calc.math;
  *
  * <p>Kept in the engine so the mapping can be unit-tested with plain metrics.
  */
-public final class CaretMap {
+public final class CaretMap implements CaretPositions {
 
     private final float[] x;
     private final float[] baseline;

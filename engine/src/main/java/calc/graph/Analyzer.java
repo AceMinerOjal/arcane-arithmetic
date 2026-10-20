@@ -37,13 +37,29 @@ public final class Analyzer {
                 if (v == 0) {
                     addUnique(out, x, step);
                 } else if (pv * v < 0) {
-                    addUnique(out, bisect(f, px, x), step);
+                    double r = bisect(f, px, x);
+                    if (isRoot(f.at("X", r), pv, v)) {
+                        addUnique(out, r, step);
+                    }
                 }
             }
             px = x;
             pv = v;
         }
         return out;
+    }
+
+    /**
+     * Distinguishes a genuine sign-change root from a vertical asymptote. At a
+     * pole the bisection walks toward where |f| explodes, so the value at the
+     * refined point is not small relative to the bracketing samples.
+     */
+    private static boolean isRoot(double value, double pv, double v) {
+        if (!Double.isFinite(value)) {
+            return false;
+        }
+        double scale = Math.max(1.0, Math.max(Math.abs(pv), Math.abs(v)));
+        return Math.abs(value) <= 1e-6 * scale;
     }
 
     public static double yIntercept(Expression f) {
@@ -98,7 +114,10 @@ public final class Analyzer {
                 if (v == 0) {
                     addUnique(out, x, step);
                 } else if (pv * v < 0) {
-                    addUnique(out, bisectDiff(f, g, px, x), step);
+                    double r = bisectDiff(f, g, px, x);
+                    if (isRoot(f.at("X", r) - g.at("X", r), pv, v)) {
+                        addUnique(out, r, step);
+                    }
                 }
             }
             px = x;
@@ -123,7 +142,10 @@ public final class Analyzer {
                 if (v == 0) {
                     addUnique(out, x, step);
                 } else if (pv * v < 0) {
-                    addUnique(out, bisectAxis(g, px, x, true), step);
+                    double r = bisectAxis(g, px, x, true);
+                    if (isRoot(g.at("X", r, "Y", 0.0), pv, v)) {
+                        addUnique(out, r, step);
+                    }
                 }
             }
             px = x;
@@ -148,7 +170,10 @@ public final class Analyzer {
                 if (v == 0) {
                     addUnique(out, y, step);
                 } else if (pv * v < 0) {
-                    addUnique(out, bisectAxis(g, py, y, false), step);
+                    double r = bisectAxis(g, py, y, false);
+                    if (isRoot(g.at("X", 0.0, "Y", r), pv, v)) {
+                        addUnique(out, r, step);
+                    }
                 }
             }
             py = y;

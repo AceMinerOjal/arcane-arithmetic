@@ -51,6 +51,7 @@ public class ComplexActivity extends BaseActivity {
         input.setHintTextColor(Palette.subtext0);
         input.setTextColor(Palette.text);
         input.setInputType(InputType.TYPE_CLASS_TEXT);
+        keep(input);
         root.addView(input);
 
         LinearLayout r1 = new LinearLayout(this);
@@ -81,6 +82,7 @@ public class ComplexActivity extends BaseActivity {
         root.addView(results);
 
         setContentView(root);
+        restoreInputs(savedInstanceState);
     }
 
     private void insert(String s) {

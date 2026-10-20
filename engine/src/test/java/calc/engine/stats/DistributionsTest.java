@@ -33,6 +33,14 @@ class DistributionsTest {
     }
 
     @Test
+    void poissonZeroLambdaIsDegenerate() {
+        // 0 * log(0) evaluates to NaN without the explicit degenerate case.
+        assertEquals(1.0, Distributions.poissonPdf(0, 0.0), TOL);
+        assertEquals(0.0, Distributions.poissonPdf(1, 0.0), TOL);
+        assertEquals(1.0, Distributions.poissonCdf(0, 0.0), TOL);
+    }
+
+    @Test
     void geometric() {
         assertEquals(0.5, Distributions.geometricPdf(1, 0.5), TOL);
         assertEquals(0.875, Distributions.geometricCdf(3, 0.5), TOL);
@@ -43,6 +51,13 @@ class DistributionsTest {
         assertEquals(0.4666666667, Distributions.hypergeometricPdf(1, 10, 3, 2), TOL);
         assertEquals(0.4666666667 + 0.0666666667 + 0.4666666667,
                 Distributions.hypergeometricCdf(2, 10, 3, 2), TOL);
+    }
+
+    @Test
+    void hypergeometricCdfValidatesLikePdf() {
+        // K > N was silently accepted (returned 0) before validation was added.
+        assertThrows(CalcException.class, () -> Distributions.hypergeometricCdf(3, 5, 10, 2));
+        assertThrows(CalcException.class, () -> Distributions.hypergeometricCdf(1, 10, 3, 11));
     }
 
     @Test

@@ -112,9 +112,12 @@ public final class AppSettings {
             // keep default
         }
         for (String slot : SLOTS) {
-            Number n = parse(prefs.getString("env_" + slot, null));
+            Number n = parseNumber(prefs.getString("env_" + slot, null));
             if (n != null) {
                 env.set(slot, n);
+            } else if (!"ans".equals(slot) && !"preans".equals(slot)) {
+                // The variable was cleared elsewhere; drop any stale value.
+                env.clearVariable(slot);
             }
         }
     }
@@ -130,18 +133,46 @@ public final class AppSettings {
         }
     }
 
-    private static Number parse(String s) {
+    /** Parses a persisted {@link Number} spelling back into a value, or null. */
+    public static Number parseNumber(String s) {
         if (s == null || s.isEmpty()) {
             return null;
         }
         try {
+            if (s.indexOf('i') >= 0) {
+                return parseComplex(s);
+            }
             if (s.contains("/")) {
                 return calc.engine.Rational.parse(s);
             }
             return new calc.engine.Decimal(Double.parseDouble(s));
-        } catch (Exception e) {
+        } catch (RuntimeException e) {
             return null;
         }
+    }
+
+    private static Number parseComplex(String s) {
+        String body = s.substring(0, s.indexOf('i'));
+        String realPart = null;
+        String imagPart = body;
+        for (int k = body.length() - 1; k > 0; k--) {
+            char c = body.charAt(k);
+            if (c == '+' || c == '-') {
+                realPart = body.substring(0, k);
+                imagPart = body.substring(k);
+                break;
+            }
+        }
+        double im;
+        if (imagPart.isEmpty() || "+".equals(imagPart)) {
+            im = 1.0;
+        } else if ("-".equals(imagPart)) {
+            im = -1.0;
+        } else {
+            im = Double.parseDouble(imagPart);
+        }
+        double re = (realPart == null || realPart.isEmpty()) ? 0.0 : Double.parseDouble(realPart);
+        return new calc.engine.Complex(re, im);
     }
 
     // ------------------------------------------------- M8 graph session
