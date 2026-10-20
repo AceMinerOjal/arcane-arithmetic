@@ -87,6 +87,11 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (plots + sliders) survive rotation; specialist modes keep their inputs.
 - Variables edited on the VARIABLES screen are no longer reverted by a stale
   in-memory environment when returning to the calculator.
+- Typing on the keypad no longer crashes with a `NullPointerException` in the
+  TeX renderer's `CharBox.draw`: a freshly created `Graphics2DA` reported a
+  `null` current font, which `CharBox` dereferences before setting its own.
+  The Android binding now falls back to the paint's default font, matching the
+  renderer's desktop graphics stub.
 
 ### Changed
 - `MainActivity` is locked to portrait: the fixed 6-row keypad cannot offer

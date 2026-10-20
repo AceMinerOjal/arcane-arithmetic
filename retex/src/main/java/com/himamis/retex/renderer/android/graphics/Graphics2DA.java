@@ -12,6 +12,7 @@ import org.geogebra.common.awt.android.GBasicStrokeA;
 import com.himamis.retex.renderer.android.font.FontA;
 import com.himamis.retex.renderer.android.font.FontRenderContextA;
 import com.himamis.retex.renderer.share.platform.font.Font;
+import com.himamis.retex.renderer.share.platform.font.FontLoader;
 import com.himamis.retex.renderer.share.platform.font.FontRenderContext;
 import com.himamis.retex.renderer.share.platform.graphics.Graphics2DInterface;
 import com.himamis.retex.renderer.share.platform.graphics.Image;
@@ -113,7 +114,25 @@ public class Graphics2DA implements Graphics2DInterface {
 
     @Override
     public Font getFont() {
+        if (font == null) {
+            return defaultFont();
+        }
         return font;
+    }
+
+    /**
+     * The renderer assumes {@code getFont()} is never null: {@code CharBox}
+     * reads the current font and compares it against the one it is about to set.
+     * A fresh {@link Graphics2DA} has no font yet, so fall back to the paint's
+     * own default typeface at a nominal size and remember it. It is only ever
+     * used for that equality check and is replaced on the first {@code setFont}.
+     */
+    private FontA defaultFont() {
+        FontA f = new FontA(paint.getTypeface(), "default", Font.PLAIN,
+                FontLoader.FONT_SCALE_FACTOR);
+        font = f;
+        paint.setTextSize(f.getSize());
+        return f;
     }
 
     @Override
