@@ -233,21 +233,22 @@ public final class CaretTree {
         return f;
     }
 
-    /** GeoGebra's integral/sum field order for up/down: {upIndex, downIndex}. */
+    /** The up/down field indices for a big operator, as {upIndex, downIndex}. */
     private static int[] bigOpVertical(DisplayNode.BigOp b) {
         List<DisplayNode> args = b.args();
         int n = args.size();
         if ("integral".equals(b.name())) {
-            // IntegralHelper: lower(0), upper(1), integrand(2), variable(3);
-            // up from the lower limit reaches the upper limit and vice versa.
-            return n >= 2 ? new int[] {1, 0} : new int[] {-1, -1};
+            // integral(expr, var, lower, upper): fields 0..3. Up/down move
+            // between the two limits, upper (3) above lower (2).
+            return n >= 4 ? new int[] {3, 2} : new int[] {-1, -1};
         }
-        // sum/prod: body(0), lower(1), upper(2).
-        if (n >= 3) {
+        // sum/prod(expr, var, from, to): up/down move between to (3) and from (2),
+        // or between var (1) and from (2) for the three-argument form.
+        if (n >= 4) {
+            return new int[] {3, 2};
+        }
+        if (n == 3) {
             return new int[] {2, 1};
-        }
-        if (n == 2) {
-            return new int[] {1, 0};
         }
         return new int[] {-1, -1};
     }

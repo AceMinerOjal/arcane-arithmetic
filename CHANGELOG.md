@@ -28,6 +28,15 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   normally, character by character.
 
 ### Changed
+- Integrals and summations now follow GeoGebra. A definite integral typesets as
+  `\int\limits_{a}^{b} f\,\mathrm{d}x` — limits stacked over/under the sign and
+  GeoGebra's `\,\mathrm{d}x` trailer after the integrand — and sums/products show
+  the bound variable and start, `\sum_{k=1}^{n}` / `\prod_{k=1}^{n}`, using the
+  dedicated `\sum`/`\prod` operators. Definite integrals are evaluated by
+  GeoGebra's adaptive Gauss-Legendre quadrature (a 3-point rule compared against
+  a 5-point rule, subdividing on disagreement) instead of adaptive Simpson;
+  reversed bounds negate the result. The integral up/down caret now moves between
+  the two limits rather than between the variable and the integrand.
 - Graph sampling now runs on a background worker pool instead of the UI thread,
   so implicit/inequality plots no longer stall pan, zoom and slider drags. A
   worker count of `max(1, cores - 1)` keeps a core for the UI. Implicit curves

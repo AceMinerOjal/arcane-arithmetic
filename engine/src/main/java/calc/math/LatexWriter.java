@@ -231,7 +231,13 @@ public final class LatexWriter {
             writeField(rad.body(), b, caret, done, true);
             b.append('}');
         } else if (n instanceof MathNode.BigOp op) {
-            b.append(SYMBOL_LATEX.getOrDefault(op.op(), op.op()));
+            String macro = bigOpMacro(op.op());
+            b.append(macro);
+            // GeoGebra stacks definite-integral limits with an explicit
+            // \limits; \sum and \prod stack on their own in display style.
+            if ("\\int".equals(macro)) {
+                b.append("\\limits");
+            }
             boolean box = !NO_PLACEHOLDER.contains(op.op());
             if (op.sub() != null) {
                 b.append("_{");
@@ -303,6 +309,19 @@ public final class LatexWriter {
         }
     }
 
+    /**
+     * The LaTeX macro for a big operator. The display model uses the Greek
+     * capital glyphs for sum and product, but GeoGebra (and TeX) want the
+     * dedicated {@code \sum}/{@code \prod} operators.
+     */
+    private static String bigOpMacro(String op) {
+        return switch (op) {
+            case "\u03a3" -> "\\sum";
+            case "\u03a0" -> "\\prod";
+            default -> SYMBOL_LATEX.getOrDefault(op, op);
+        };
+    }
+
     private static void writeAtom(MathNode.Atom a, StringBuilder b) {
         String t = a.text() == null ? "" : a.text();
         switch (a.kind()) {
@@ -314,6 +333,7 @@ public final class LatexWriter {
                 }
             }
             case TEXT -> b.append("\\text{").append(escapeText(t)).append('}');
+            case RAW -> b.append(t);
             case SPACE -> b.append("\\ ");
             case SYMBOL -> b.append(SYMBOL_LATEX.getOrDefault(t, escapeText(t)));
             case NUM -> b.append(t);

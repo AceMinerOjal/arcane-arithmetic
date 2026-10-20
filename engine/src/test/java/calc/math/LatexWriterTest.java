@@ -58,7 +58,8 @@ class LatexWriterTest {
     @Test
     void bigOperatorWithLimits() {
         assertEquals("\\sum_{1}^{n}", latex("\\sum_{1}^{n}"));
-        assertEquals("\\int_{a}^{b}", latex("\\int_{a}^{b}"));
+        // GeoGebra stacks definite-integral limits with an explicit \limits.
+        assertEquals("\\int\\limits_{a}^{b}", latex("\\int_{a}^{b}"));
     }
 
     @Test

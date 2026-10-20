@@ -96,4 +96,65 @@ class DisplayToMathTest {
         MathNode m = DisplayToMath.convert(DisplayBuilder.build(""));
         assertTrue(MathLayout.layout(m, 1.0, M).width == 0.0);
     }
+
+    // ---------------------------------------------------- big-operator layout
+
+    @Test
+    void summationShowsVariableAndStartLikeGeoGebra() {
+        MathNode.BigOp op = firstBigOp(DisplayToMath.convert(DisplayBuilder.build("sum(k,k,1,5)")));
+        assertTrue(op.limits(), "sum limits stack");
+        // The subscript reads "k=1", not just "1".
+        assertTrue(contains(op.sub(), MathNode.Atom.class), "subscript carries the variable");
+        String sub = calc.math.LatexWriter.write(op.sub());
+        assertTrue(sub.contains("="), "subscript should read var=from, got: " + sub);
+    }
+
+    @Test
+    void definiteIntegralStacksLimitsAndCarriesDifferential() {
+        MathNode m = DisplayToMath.convert(DisplayBuilder.build("integral(x^2,x,0,3)"));
+        MathNode.BigOp op = firstBigOp(m);
+        assertTrue(op.limits(), "integral limits stack");
+        String latex = calc.math.LatexWriter.write(m);
+        assertTrue(latex.contains("\\limits"), "integral uses \\limits: " + latex);
+        assertTrue(latex.contains("\\mathrm{d}"), "integral emits \\,\\mathrm{d}x: " + latex);
+        // GeoGebra's order is limits, integrand, then \,\mathrm{d}x.
+        assertTrue(latex.indexOf("\\mathrm{d}") > latex.indexOf("\\limits"),
+                "the differential follows the limits: " + latex);
+    }
+
+    private static MathNode.BigOp firstBigOp(MathNode n) {
+        if (n instanceof MathNode.BigOp b) {
+            return b;
+        }
+        if (n instanceof MathNode.Span s) {
+            return firstBigOp(s.body());
+        }
+        if (n instanceof MathNode.Row r) {
+            for (MathNode i : r.items()) {
+                MathNode.BigOp found = firstBigOpOrNull(i);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return firstBigOpOrNull(n);
+    }
+
+    private static MathNode.BigOp firstBigOpOrNull(MathNode n) {
+        if (n instanceof MathNode.BigOp b) {
+            return b;
+        }
+        if (n instanceof MathNode.Span s) {
+            return firstBigOpOrNull(s.body());
+        }
+        if (n instanceof MathNode.Row r) {
+            for (MathNode i : r.items()) {
+                MathNode.BigOp found = firstBigOpOrNull(i);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
+    }
 }

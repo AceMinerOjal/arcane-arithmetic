@@ -26,6 +26,8 @@ public sealed interface MathNode {
         FUNC,
         /** A run of upright literal text, such as {@code \text{...}}. */
         TEXT,
+        /** A raw LaTeX fragment emitted verbatim, such as {@code \,\mathrm{d}}. */
+        RAW,
         /** A horizontal space. */
         SPACE,
         /** A standalone symbol or operator glyph, such as {@code \pi} or {@code \int}. */

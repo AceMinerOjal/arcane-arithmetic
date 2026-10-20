@@ -8,9 +8,9 @@ import java.util.List;
 /**
  * Lazy special forms used by COMPUTE/SOLVE (guide section 2.4):
  * <pre>
- *   sum(expr, var, from, to)       Σ
- *   prod(expr, var, from, to)      Π
- *   integral(expr, var, a, b)      ∫   (adaptive Simpson)
+ *   sum(expr, var, from, to)       Σ   (index loop, bound var substituted)
+ *   prod(expr, var, from, to)      Π   (index loop, bound var substituted)
+ *   integral(expr, var, a, b)      ∫   (adaptive Gauss-Legendre)
  *   deriv(expr, var, at)           d/dx (central difference + Richardson)
  *   solve(expr, var, guess)        expr = 0 via Newton with bisection fallback
  * </pre>
@@ -84,7 +84,7 @@ public final class SpecialForms {
             }
             return raw.at(x);
         };
-        double result = adaptive(f, a, b, 1e-10, 50);
+        double result = integrate(f, a, b);
         if (Double.isNaN(result) || Double.isInfinite(result)) {
             throw new CalcException(CalcException.Kind.TIMEOUT, "Time Out");
         }
@@ -213,25 +213,69 @@ public final class SpecialForms {
         return (lo + hi) / 2;
     }
 
-    private static double adaptive(Fn f, double a, double b, double eps, int depth) {
-        double whole = simpson(f, a, b);
-        return adaptive(f, a, b, eps, depth, whole);
-    }
+    // ---------------------------------------------------------- quadrature
 
-    private static double adaptive(Fn f, double a, double b, double eps, int depth, double whole) {
-        double mid = (a + b) / 2;
-        double left = simpson(f, a, mid);
-        double right = simpson(f, mid, b);
-        if (depth <= 0 || Math.abs(left + right - whole) <= 15 * eps) {
-            return left + right + (left + right - whole) / 15.0;
+    /** Accepted when the 3-point and 5-point Gauss rules agree to this much. */
+    private static final double INTEGRAL_EPS = 1e-10;
+
+    /** Recursion head-room for the adaptive bisection, matching MAX_ITER. */
+    private static final int INTEGRAL_MAX_DEPTH = 20;
+
+    /** 3-point Gauss-Legendre nodes on [-1, 1] (the ± pair) and weights. */
+    private static final double G3_X = Math.sqrt(3.0 / 5.0);
+    private static final double G3_W = 5.0 / 9.0;
+    private static final double G3_W0 = 8.0 / 9.0;
+
+    /** 5-point Gauss-Legendre nodes on [-1, 1] (the two ± pairs) and weights. */
+    private static final double G5_X1 = Math.sqrt(5.0 - 2.0 * Math.sqrt(10.0 / 7.0)) / 3.0;
+    private static final double G5_X2 = Math.sqrt(5.0 + 2.0 * Math.sqrt(10.0 / 7.0)) / 3.0;
+    private static final double G5_W1 = (322.0 + 13.0 * Math.sqrt(70.0)) / 900.0;
+    private static final double G5_W2 = (322.0 - 13.0 * Math.sqrt(70.0)) / 900.0;
+    private static final double G5_W0 = 128.0 / 225.0;
+
+    /**
+     * Definite integral by GeoGebra's adaptive Gauss-Legendre strategy
+     * ({@code AlgoIntegralDefinite.doAdaptiveGaussQuad}): compare a 3-point and
+     * a 5-point Gauss rule and accept their agreement, else bisect at the
+     * midpoint and recurse. Reversed bounds give the negated integral.
+     */
+    private static double integrate(Fn f, double a, double b) {
+        if (a == b) {
+            return 0.0;
         }
-        return adaptive(f, a, mid, eps / 2, depth - 1, left)
-                + adaptive(f, mid, b, eps / 2, depth - 1, right);
+        double sign = a < b ? 1.0 : -1.0;
+        double lo = Math.min(a, b);
+        double hi = Math.max(a, b);
+        return sign * gaussAdaptive(f, lo, hi, INTEGRAL_MAX_DEPTH);
     }
 
-    private static double simpson(Fn f, double a, double b) {
-        double c = (a + b) / 2;
-        return (b - a) / 6.0 * (f.at(a) + 4 * f.at(c) + f.at(b));
+    private static double gaussAdaptive(Fn f, double a, double b, int depth) {
+        double first = gauss(f, a, b, 3);
+        double second = gauss(f, a, b, 5);
+        if (depth <= 0 || agree(first, second)) {
+            return second;
+        }
+        double mid = (a + b) / 2;
+        return gaussAdaptive(f, a, mid, depth - 1) + gaussAdaptive(f, mid, b, depth - 1);
+    }
+
+    /** {@code |x - y| <= eps * max(1, |x|, |y|)}, mirroring STANDARD_PRECISION. */
+    private static boolean agree(double x, double y) {
+        double scale = Math.max(1.0, Math.max(Math.abs(x), Math.abs(y)));
+        return Math.abs(x - y) <= INTEGRAL_EPS * scale;
+    }
+
+    /** One Gauss-Legendre rule of the given order (3 or 5) over [a, b]. */
+    private static double gauss(Fn f, double a, double b, int order) {
+        double half = (b - a) / 2;
+        double mid = (a + b) / 2;
+        if (order == 3) {
+            return half * (G3_W0 * f.at(mid)
+                    + G3_W * (f.at(mid - half * G3_X) + f.at(mid + half * G3_X)));
+        }
+        return half * (G5_W0 * f.at(mid)
+                + G5_W1 * (f.at(mid - half * G5_X1) + f.at(mid + half * G5_X1))
+                + G5_W2 * (f.at(mid - half * G5_X2) + f.at(mid + half * G5_X2)));
     }
 
     private static Fn binder(Environment env, String var, Node expr) {

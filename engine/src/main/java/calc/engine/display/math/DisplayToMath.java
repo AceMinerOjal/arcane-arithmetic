@@ -74,12 +74,36 @@ public final class DisplayToMath {
             return new MathNode.Span(new MathNode.Row(items), node.start(), node.end());
         }
         if (node instanceof DisplayNode.BigOp b) {
-            boolean limits = "sum".equals(b.name()) || "prod".equals(b.name())
-                    || "integral".equals(b.name());
             List<DisplayNode> args = b.args();
+            boolean integ = "integral".equals(b.name());
+            boolean fold = "sum".equals(b.name()) || "prod".equals(b.name());
+            // GeoGebra stacks integral limits over/under the sign; sums and
+            // products stack too, but only in display style (which we always use).
+            boolean limits = integ || fold;
             MathNode sub = null;
             MathNode sup = null;
-            if (args.size() >= 4) {
+            if (integ) {
+                // integral(expr, var, a, b): the variable is arg 1; the integrand
+                // (arg 0) is followed by GeoGebra's "\,\mathrm{d}x".
+                if (args.size() >= 4) {
+                    sub = convert(args.get(2));
+                    sup = convert(args.get(3));
+                }
+            } else if (fold) {
+                // sum/prod(expr, var, from, to): GeoGebra writes \sum_{var=from}^{to}.
+                if (args.size() >= 4) {
+                    sub = new MathNode.Row(List.of(
+                            convert(args.get(1)),
+                            MathNode.Atom.of("=", MathNode.Kind.REL),
+                            convert(args.get(2))));
+                    sup = convert(args.get(3));
+                } else if (args.size() == 3) {
+                    sub = new MathNode.Row(List.of(
+                            convert(args.get(1)),
+                            MathNode.Atom.of("=", MathNode.Kind.REL),
+                            convert(args.get(2))));
+                }
+            } else if (args.size() >= 4) {
                 sub = convert(args.get(2));
                 sup = convert(args.get(3));
             } else if (args.size() == 3) {
@@ -87,11 +111,23 @@ public final class DisplayToMath {
                 sup = convert(args.get(2));
             }
             MathNode op = new MathNode.BigOp(b.glyph(), sub, sup, limits);
-            MathNode body = args.isEmpty() ? op
+            if (args.isEmpty()) {
+                return new MathNode.Span(op, b.start(), b.end());
+            }
+            MathNode body = integ && args.size() >= 4
+                    ? new MathNode.Row(List.of(op, convert(args.get(0)), differential(args.get(1))))
                     : new MathNode.Row(List.of(op, convert(args.get(0))));
             return new MathNode.Span(body, b.start(), b.end());
         }
         return new MathNode.Row(List.of());
+    }
+
+    /** GeoGebra's definite-integral trailer: {@code \,\mathrm{d}x}. */
+    private static MathNode differential(DisplayNode var) {
+        MathNode variable = convert(var);
+        return new MathNode.Row(List.of(
+                MathNode.Atom.of("\\,\\mathrm{d}", MathNode.Kind.RAW),
+                variable));
     }
 
     /** The radical's index: the drawn "3" of a cube root, else the source index. */
