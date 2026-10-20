@@ -40,6 +40,13 @@ public class MathView extends View {
     /** Blink half-period, matching MathQuill's {@code setInterval(this.blink, 500)}. */
     private static final long BLINK_MS = 500L;
 
+    /**
+     * Horizontal scroll padding, matching GeoGebra's
+     * {@code MathFieldInternal.PADDING_LEFT_SCROLL}: the caret is kept this far
+     * from either edge, but never more than a third of the visible width.
+     */
+    private static final float SCROLL_PADDING_DP = 20f;
+
     private final Paint caretPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final float dp;
     private float padPx;
@@ -230,12 +237,17 @@ public class MathView extends View {
         return nav.deleteRange(nav.project(from));
     }
 
-    /** The source index nearest to a tapped point (view-local x, baseline offset). */
-    private int seek(float x, float baselineY) {
+    /**
+     * The caret position nearest to a tapped point (view-local x, baseline offset),
+     * using GeoGebra's {@code MathFieldInternal.moveToSelectionIterative} cost: the
+     * Manhattan distance {@code |caretX - x| + |caretY - y|} to the caret's own
+     * baseline point, scanned in reading order with ties going to the first.
+     */
+    private FieldPos seek(float x, float baselineY) {
         if (nav == null || texCaret == null) {
-            return 0;
+            return FieldPos.root(0);
         }
-        int best = 0;
+        FieldPos best = FieldPos.root(0);
         double bestCost = Double.MAX_VALUE;
         for (FieldPos p : nav.allPositions()) {
             int i = nav.project(p);
@@ -243,17 +255,13 @@ public class MathView extends View {
             if (Float.isNaN(sx)) {
                 continue;
             }
-            float sb = texCaret.baseline(i);
-            float sa = texCaret.ascent(i);
-            float sd = texCaret.descent(i);
-            double center = sb + (sd - sa) / 2.0;
-            double cost = Math.abs(sx - x) + 0.4 * Math.abs(center - baselineY);
+            double cost = Math.abs(sx - x) + Math.abs(texCaret.baseline(i) - baselineY);
             if (cost < bestCost) {
                 bestCost = cost;
-                best = i;
+                best = p;
             }
         }
-        return best;
+        return nav.snapToPlaceholder(best);
     }
 
     // ------------------------------------------------------------- layout
@@ -321,9 +329,9 @@ public class MathView extends View {
             float ox = originX(r, availableWidth());
             float localX = event.getX() - ox;
             float localY = event.getY() - baselineY(r);
-            int index = seek(localX, localY);
+            FieldPos hit = seek(localX, localY);
             if (caretListener != null) {
-                caretListener.onCaretMoved(nav == null ? FieldPos.root(0) : nav.resolve(index));
+                caretListener.onCaretMoved(hit);
             }
             performClick();
             return true;
@@ -380,12 +388,14 @@ public class MathView extends View {
             scroll = 0f;
             return;
         }
-        float left = scroll;
-        float right = scroll + available;
-        if (caretLocal < left) {
-            scroll = caretLocal - 2f * padPx;
-        } else if (caretLocal > right) {
-            scroll = caretLocal - available + 2f * padPx;
+        // GeoGebra's MathFieldInternal.getHorizontalScroll: keep the caret at
+        // least `padding` from either edge, where padding is the fixed left-scroll
+        // margin clamped to a third of the visible width.
+        float padding = Math.min(SCROLL_PADDING_DP * dp, available / 3f);
+        if (available + scroll - padding < caretLocal) {
+            scroll = caretLocal - available + padding;
+        } else if (caretLocal < scroll + padding) {
+            scroll = caretLocal - padding;
         }
         scroll = Math.max(0f, Math.min(scroll, (float) r.width - available));
     }

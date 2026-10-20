@@ -133,10 +133,13 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   so the caret can sit inside them. `MainActivity` re-anchors the position after
   every edit against the freshly built tree. The old index-based `CaretNav` and
   its `slot set` are superseded and removed.
-- **Open: tap hysteresis and scroll padding (N5).** Tap targeting still uses a
-  simple nearest-position cost rather than GeoGebra's `MathFieldController`
-  hysteresis; aligning the two remains. (The former N1–N4 caret work is
-  implemented by `CaretTree` above.)
+- **Tap targeting and scroll padding (N5).** A tap now picks the caret with
+  GeoGebra's `MathFieldInternal` cost — the Manhattan distance to the caret's own
+  baseline point, scanned in reading order — and snaps back *before* an empty
+  field marker (`moveCaretToClosestValidPoint`), so tapping just after an empty
+  box lands inside it rather than after it. Horizontal scrolling mirrors
+  `getHorizontalScroll`: the caret is kept `PADDING_LEFT_SCROLL` (20 dp, clamped
+  to a third of the visible width) from either edge.
 
 ## Milestones (pre-release)
 

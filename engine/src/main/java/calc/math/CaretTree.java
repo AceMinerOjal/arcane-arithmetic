@@ -492,6 +492,33 @@ public final class CaretTree {
         return best;
     }
 
+    /**
+     * Mirrors GeoGebra's {@code moveCaretToClosestValidPoint}: when the caret sits
+     * immediately after an empty field marker, it snaps back to sit <em>before</em>
+     * it, so a tap near an empty box lands inside it rather than after it.
+     */
+    public FieldPos snapToPlaceholder(FieldPos pos) {
+        Field f = fieldAt(pos);
+        int off = pos.offset();
+        if (off > 0 && off <= f.items.size() && isEmptyMarker(f.items.get(off - 1))) {
+            return new FieldPos(pos.path(), off - 1);
+        }
+        return pos;
+    }
+
+    /** True when an item renders as an empty-field placeholder (all fields empty). */
+    private static boolean isEmptyMarker(Item item) {
+        if (!(item instanceof Construct c)) {
+            return false;
+        }
+        for (Field sub : c.fields) {
+            if (!sub.items.isEmpty()) {
+                return false;
+            }
+        }
+        return !c.fields.isEmpty();
+    }
+
     // ------------------------------------------------------------------ delete
 
     /**

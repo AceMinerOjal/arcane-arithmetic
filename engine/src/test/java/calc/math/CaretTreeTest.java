@@ -245,4 +245,33 @@ class CaretTreeTest {
         int[] r = t.deleteRange(t.project(t.resolve(index)));
         return r == null ? null : List.of(r[0], r[1]);
     }
+
+    // ----------------------------------------------------- tap placeholder snap
+
+    @Test
+    void aTapJustAfterAnEmptyCallSnapsBackToTheBox() {
+        CaretTree t = tree("sin()");
+        // The position after the whole empty call is []@2; GeoGebra snaps it back
+        // to the child before the empty-box placeholder.
+        FieldPos after = new FieldPos(List.of(), 2);
+        assertEquals(3, t.project(t.snapToPlaceholder(after)),
+                "the caret snaps to just before the empty call");
+    }
+
+    @Test
+    void aFilledCallDoesNotSnap() {
+        CaretTree t = tree("sin(2)");
+        FieldPos after = new FieldPos(List.of(), 2);
+        assertEquals(after, t.snapToPlaceholder(after),
+                "nothing snaps when the call has an argument");
+    }
+
+    @Test
+    void anOrdinaryPositionDoesNotSnap() {
+        CaretTree t = tree("1/2");
+        for (FieldPos p : t.allPositions()) {
+            assertEquals(p, t.snapToPlaceholder(p),
+                    "no placeholder means no snap-back: " + p);
+        }
+    }
 }
