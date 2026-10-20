@@ -56,13 +56,29 @@ class CaretNavTest {
     @Test
     void leftRightCrossAFunctionCall() {
         CaretNav nav = navFor("sin(x)");
-        int[] expected = {0, 1, 2, 3, 4, 5, 6};
-        int at = 0;
-        for (int i = 1; i < expected.length; i++) {
-            at = nav.right(at);
-            assertEquals(expected[i], at);
-        }
-        assertEquals(CaretNav.EDGE, nav.right(at));
+        // The name "sin(" is one element: indices 0..3 are crossed in one press,
+        // then the caret enters the argument group.
+        assertEquals(3, nav.right(0), "one press crosses the whole name");
+        assertEquals(4, nav.right(3));
+        assertEquals(5, nav.right(4));
+        assertEquals(6, nav.right(5));
+        assertEquals(CaretNav.EDGE, nav.right(6));
+
+        assertEquals(5, nav.left(6));
+        assertEquals(4, nav.left(5));
+        assertEquals(3, nav.left(4));
+        assertEquals(0, nav.left(3), "left returns before the name, not into it");
+        assertEquals(CaretNav.EDGE, nav.left(0));
+    }
+
+    @Test
+    void cubeRootNameIsNotWalked() {
+        CaretNav nav = navFor("cbrt(8)");
+        // The drawn "3" carries no characters, so the caret only stops before and
+        // inside the root.
+        assertEquals(5, nav.right(0));
+        assertEquals(6, nav.right(5));
+        assertEquals(7, nav.right(6));
     }
 
     @Test
@@ -104,6 +120,45 @@ class CaretNavTest {
         CaretNav nav = navFor("1/2");
         assertEquals(0, nav.home());
         assertEquals(3, nav.end());
+    }
+
+    // ------------------------------------------------------------- delete unit
+
+    @Test
+    void backspaceDeletesAWholeFunctionName() {
+        CaretNav nav = navFor("sin()");
+        // Caret just after "sin(" (index 3) and just inside the empty "()"
+        // (index 4) both delete the whole call in one press.
+        assertEquals(java.util.List.of(0, 5), toList(nav.deleteRange(3)));
+        assertEquals(java.util.List.of(0, 5), toList(nav.deleteRange(4)));
+    }
+
+    @Test
+    void backspaceDeletesAnUnclosedFunctionName() {
+        CaretNav nav = navFor("sin(");
+        // Unclosed: the name and its lone "(" are removed together.
+        assertEquals(java.util.List.of(0, 4), toList(nav.deleteRange(3)));
+    }
+
+    @Test
+    void backspaceBeforeAFilledGroupKeepsTheArgument() {
+        CaretNav nav = navFor("sin(2)");
+        // Caret at index 3 (between "sin" and "("): only the name goes.
+        assertEquals(java.util.List.of(0, 3), toList(nav.deleteRange(3)));
+        // With the caret past the "(", a filled group is left alone.
+        assertEquals(null, nav.deleteRange(4));
+    }
+
+    @Test
+    void backspaceOutsideAFunctionDeletesOneCharacter() {
+        CaretNav nav = navFor("1+2");
+        assertEquals(null, nav.deleteRange(2), "ordinary characters keep single-char delete");
+        assertEquals(null, nav.deleteRange(3));
+    }
+
+    private static java.util.List<Integer> toList(int[] range) {
+        return range == null ? null
+                : java.util.List.of(range[0], range[1]);
     }
 
     @Test

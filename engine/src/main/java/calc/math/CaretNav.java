@@ -47,14 +47,16 @@ public final class CaretNav {
     private final List<Integer> slots;
     private final boolean[] isSlot;
     private final List<Relation> relations;
+    private final DisplayNode tree;
 
     private CaretNav(CaretPositions map, List<Integer> slots, boolean[] isSlot,
-            List<Relation> relations) {
+            List<Relation> relations, DisplayNode tree) {
         this.map = map;
         this.len = map.length() - 1;
         this.slots = slots;
         this.isSlot = isSlot;
         this.relations = relations;
+        this.tree = tree;
     }
 
     /** Builds the navigator for a display {@code tree} laid out as {@code map}. */
@@ -71,7 +73,7 @@ public final class CaretNav {
         }
         List<Relation> relations = new ArrayList<>();
         relations(tree, 0, relations);
-        return new CaretNav(map, slots, isSlot, relations);
+        return new CaretNav(map, slots, isSlot, relations, tree);
     }
 
     // ------------------------------------------------------------- source slots
@@ -84,6 +86,14 @@ public final class CaretNav {
             for (int k = 0; k <= t.text().length(); k++) {
                 out.add(t.start() + k);
             }
+        } else if (n instanceof DisplayNode.Fn f) {
+            // A function name is one element: only its two edges are caret stops,
+            // so a single press steps over "sin(" rather than each letter.
+            out.add(f.start());
+            out.add(f.end());
+        } else if (n instanceof DisplayNode.CubeIndex c) {
+            // No source characters: a single edge stop, never an interior one.
+            out.add(c.start());
         } else if (n instanceof DisplayNode.Row r) {
             for (DisplayNode p : r.parts()) {
                 collect(p, out);
@@ -209,6 +219,77 @@ public final class CaretNav {
     /** Structural move down, or {@link #EDGE}. */
     public int down(int index) {
         return vertical(index, false);
+    }
+
+    /**
+     * The source range {@code [from, to)} a <em>backward delete</em> at
+     * {@code cursor} should remove, or {@code null} to delete a single character.
+     *
+     * <p>Function names are one element: with the caret just after {@code sin}
+     * (or {@code sin()}) the whole token goes in one press, matching the way the
+     * caret crosses it in a single press. Everything else keeps the ordinary
+     * one-character behaviour.
+     */
+    public int[] deleteRange(int cursor) {
+        if (cursor <= 0 || tree == null) {
+            return null;
+        }
+        return functionEndingAt(tree, cursor);
+    }
+
+    /**
+     * If a function name ends exactly at {@code cursor}, the range to delete:
+     * just the name, extended through the following parenthesis group when that
+     * group is the still-empty auto-inserted {@code ()}.
+     */
+    private static int[] functionEndingAt(DisplayNode n, int cursor) {
+        if (n == null) {
+            return null;
+        }
+        if (n instanceof DisplayNode.Fn f) {
+            return f.end() == cursor ? new int[] {f.start(), f.end()} : null;
+        }
+        if (n instanceof DisplayNode.Row r) {
+            List<DisplayNode> parts = r.parts();
+            for (int i = 0; i < parts.size(); i++) {
+                DisplayNode child = parts.get(i);
+                if (!(child instanceof DisplayNode.Fn f)) {
+                    int[] deep = functionEndingAt(child, cursor);
+                    if (deep != null) {
+                        return deep;
+                    }
+                    continue;
+                }
+                DisplayNode next = i + 1 < parts.size() ? parts.get(i + 1) : null;
+                if (next instanceof DisplayNode.Group g && isEmpty(g.inner())) {
+                    // The caret is either just after the name, or just inside the
+                    // empty, auto-inserted "()": both delete the whole call.
+                    if (f.end() == cursor || f.end() + 1 == cursor) {
+                        return new int[] {f.start(), g.end()};
+                    }
+                } else if (f.end() == cursor) {
+                    return new int[] {f.start(), f.end()};
+                }
+            }
+            return null;
+        }
+        if (n instanceof DisplayNode.Group g) {
+            return functionEndingAt(g.inner(), cursor);
+        }
+        if (n instanceof DisplayNode.Delimited d) {
+            return functionEndingAt(d.inner(), cursor);
+        }
+        return null;
+    }
+
+    private static boolean isEmpty(DisplayNode n) {
+        if (n instanceof DisplayNode.Text t) {
+            return t.text().isEmpty();
+        }
+        if (n instanceof DisplayNode.Row r) {
+            return r.parts().isEmpty() || r.parts().stream().allMatch(CaretNav::isEmpty);
+        }
+        return false;
     }
 
     /** Caret index nearest to a point ({@code x}, {@code baselineY}) used for taps. */

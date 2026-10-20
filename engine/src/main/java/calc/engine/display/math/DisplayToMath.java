@@ -24,6 +24,12 @@ public final class DisplayToMath {
         if (node instanceof DisplayNode.Text t) {
             return new MathNode.Span(textNode(t), t.start(), t.end());
         }
+        if (node instanceof DisplayNode.Fn f) {
+            // One upright atom spanned across the whole name, so it stays a single
+            // element both for layout and for the caret.
+            return new MathNode.Span(
+                    MathNode.Atom.of(f.text(), MathNode.Kind.FUNC), f.start(), f.end());
+        }
         if (node instanceof DisplayNode.Row r) {
             List<MathNode> items = new ArrayList<>();
             for (DisplayNode p : r.parts()) {
@@ -50,7 +56,7 @@ public final class DisplayToMath {
             return new MathNode.Span(body, node.start(), node.end());
         }
         if (node instanceof DisplayNode.Root r) {
-            MathNode body = new MathNode.Radical(r.index() == null ? null : convert(r.index()),
+            MathNode body = new MathNode.Radical(rootIndex(r.index()),
                     convert(r.radicand()));
             return new MathNode.Span(body, r.start(), r.end());
         }
@@ -86,6 +92,18 @@ public final class DisplayToMath {
             return new MathNode.Span(body, b.start(), b.end());
         }
         return new MathNode.Row(List.of());
+    }
+
+    /** The radical's index: the drawn "3" of a cube root, else the source index. */
+    private static MathNode rootIndex(DisplayNode index) {
+        if (index == null) {
+            return null;
+        }
+        if (index instanceof DisplayNode.CubeIndex c) {
+            return new MathNode.Span(MathNode.Atom.of("3", MathNode.Kind.NUM),
+                    c.start(), c.end());
+        }
+        return convert(index);
     }
 
     /** Splits a literal run into numeric/identifier/operator atoms, each spanned. */

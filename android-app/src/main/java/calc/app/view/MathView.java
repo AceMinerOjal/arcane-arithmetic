@@ -201,6 +201,15 @@ public class MathView extends View {
         return nav == null ? 0 : nav.end();
     }
 
+    /**
+     * Source range a backward delete at {@code from} should remove, or
+     * {@code null} to delete a single character. Function names delete whole,
+     * matching the way the caret crosses them.
+     */
+    public int[] deleteRange(int from) {
+        return nav == null ? null : nav.deleteRange(from);
+    }
+
     // ------------------------------------------------------------- layout
 
     private void relayout() {

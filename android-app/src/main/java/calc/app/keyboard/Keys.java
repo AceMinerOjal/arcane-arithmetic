@@ -25,7 +25,7 @@ public final class Keys {
         put("NAV_HOME", "⇤", null, null, KeySpec.Role.NAV);
         put("NAV_END", "⇥", null, null, KeySpec.Role.NAV);
         put("HIST", "HIST", null, null, KeySpec.Role.MOD);
-        put("SETUP", "SETUP", "MENU", null, KeySpec.Role.MOD);
+        put("SETUP", "SETUP", null, null, KeySpec.Role.MOD);
         put("MODE", "MODE", null, null, KeySpec.Role.MOD);
 
         put("FRAC", "a/b", null, null, KeySpec.Role.FN);

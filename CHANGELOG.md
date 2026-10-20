@@ -20,6 +20,12 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   GeoGebra renderer draws, filled in the Catppuccin `overlay0` token. GeoGebra's
   deliberately box-free cases (`log`, `ln`, `lg`, `exp`, and fenced/apply
   arguments) are matched exactly, so `log(` stays clean.
+- Function names (`sin`, `log`, `ln`, `abs`, …) are treated as a single element
+  by the caret. The cursor crosses the whole name in one press and **DEL removed
+  a whole function call in one press** when the caret sits on the name or inside
+  its still-empty `()`; ordinary characters keep their one-character delete.
+  A function call followed by a filled argument still deletes the argument
+  normally, character by character.
 
 ### Changed
 - Graph sampling now runs on a background worker pool instead of the UI thread,
@@ -66,6 +72,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   type-aware gaps (wide around binary operators, tight for implicit
   multiplication and unary signs) instead of a fixed gap. All new boxes
   contribute caret anchors.
+- The keypad menu key shows only its `⚙` icon; the "MENU" shift label is gone,
+  so the face stays glyph-only like the mode key.
 
 ### Fixed
 - Graph function plots now break at vertical asymptotes that never change sign

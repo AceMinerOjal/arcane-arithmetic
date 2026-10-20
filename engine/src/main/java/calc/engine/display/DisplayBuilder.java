@@ -290,7 +290,7 @@ public final class DisplayBuilder {
                 case "cbrt":
                     if (args.size() == 1) {
                         return new DisplayNode.Root(args.get(0),
-                                new DisplayNode.Text("3", start), start, end);
+                                new DisplayNode.CubeIndex(start), start, end);
                     }
                     break;
                 case "root":
@@ -317,7 +317,7 @@ public final class DisplayBuilder {
                 return new DisplayNode.BigOp(glyph, name, args, start, end);
             }
             return row(List.of(
-                    new DisplayNode.Text(name, start),
+                    new DisplayNode.Fn(name, start),
                     new DisplayNode.Group(joinArgs(args), start + name.length(), end)));
         }
 

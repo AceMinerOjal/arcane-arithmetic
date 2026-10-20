@@ -485,7 +485,14 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
             return;
         }
         replayIndex = -1;
-        if (expr.charAt(cursor - 1) == '(' && cursor < expr.length() && expr.charAt(cursor) == ')') {
+        // A function name is one element: delete the whole token in one press,
+        // matching the way the caret crosses it (e.g. sin( goes in one DEL).
+        int[] range = exprLine.deleteRange(cursor);
+        if (range != null && range[0] >= 0 && range[1] <= expr.length() && range[1] > range[0]) {
+            expr.delete(range[0], range[1]);
+            cursor = range[0];
+        } else if (expr.charAt(cursor - 1) == '(' && cursor < expr.length()
+                && expr.charAt(cursor) == ')') {
             expr.delete(cursor - 1, cursor + 1);
             cursor--;
         } else {

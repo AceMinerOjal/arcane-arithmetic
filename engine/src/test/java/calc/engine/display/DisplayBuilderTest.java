@@ -64,7 +64,10 @@ class DisplayBuilderTest {
     void cubeRoot() {
         DisplayNode n = DisplayBuilder.build("cbrt(8)");
         DisplayNode.Root r = assertInstanceOf(DisplayNode.Root.class, n);
-        assertEquals("3", r.index().toLinearString());
+        // The drawn "3" is a marker with no source characters, so the caret never
+        // stops inside it.
+        assertInstanceOf(DisplayNode.CubeIndex.class, r.index());
+        assertEquals("8", r.radicand().toLinearString());
         assertEquals("cbrt(8)", n.toLinearString());
     }
 

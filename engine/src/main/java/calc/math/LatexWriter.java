@@ -279,6 +279,14 @@ public final class LatexWriter {
         }
         MathNode body = s.body();
         if (live && body instanceof MathNode.Atom a && caret > s.start() && caret < s.end()) {
+            if (a.kind() == MathNode.Kind.FUNC) {
+                // A function name is one element: never split it. The marker goes
+                // before the whole name, matching the atomic caret slot.
+                b.append(MARKER);
+                done[0] = true;
+                writeAtom(a, b);
+                return;
+            }
             // Caret sits inside a literal token (e.g. between digits of 12.5).
             String t = a.text() == null ? "" : a.text();
             int off = Math.max(0, Math.min(caret - s.start(), t.length()));

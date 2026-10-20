@@ -32,6 +32,25 @@ public sealed interface DisplayNode {
         }
     }
 
+    /**
+     * A function name such as {@code sin}, {@code log} or {@code cbrt}. Renders
+     * as upright literal text exactly like {@link Text}, but is a <em>single
+     * caret atom</em>: the caret steps over the whole name-and-parenthesis in one
+     * press instead of crossing one letter at a time, the way GeoGebra treats a
+     * function name as one element of the formula.
+     */
+    record Fn(String text, int start) implements DisplayNode {
+        @Override
+        public int end() {
+            return start + text.length();
+        }
+
+        @Override
+        public String toLinearString() {
+            return text;
+        }
+    }
+
     /** Horizontal concatenation of parts. */
     record Row(List<DisplayNode> parts) implements DisplayNode {
         @Override
@@ -120,10 +139,27 @@ public sealed interface DisplayNode {
             if (index == null) {
                 return "sqrt(" + radicand.toLinearString() + ")";
             }
-            if (index instanceof Text t && "3".equals(t.text())) {
+            if (index instanceof CubeIndex) {
                 return "cbrt(" + radicand.toLinearString() + ")";
             }
             return "root(" + index.toLinearString() + "," + radicand.toLinearString() + ")";
+        }
+    }
+
+    /**
+     * The small "3" of a cube root. It is drawn above the radical but occupies
+     * <em>no</em> source characters, so the caret never stops inside it — unlike
+     * a {@link Text} index, which would contribute a phantom slot at the name.
+     */
+    record CubeIndex(int start) implements DisplayNode {
+        @Override
+        public int end() {
+            return start;
+        }
+
+        @Override
+        public String toLinearString() {
+            return "";
         }
     }
 
