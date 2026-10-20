@@ -113,6 +113,28 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Release builds get a `calc.and.debug` application id so debug and release can
   be installed side by side; CI now uploads the release APK and reports.
 
+### Notes
+- Both the editable line (`MathView`) and read-only math (`MathText`) now typeset
+  through the vendored GeoGebra TeX renderer (`LatexWriter` → `retEx`), so glyphs,
+  spacing and caret geometry match GeoGebra directly. The earlier hand-rolled
+  `MathLayout` constants (script factors, fraction gaps, big-op spacing, …) are
+  therefore no longer on the drawing path; `MathLayout` remains only as an engine
+  layout primitive used by tests. The app-side `MathRenderer` and `AndroidMetrics`
+  it needed have been removed.
+- **Open: structural caret (GeoGebra parity).** The caret is still a bare source
+  index (`CaretNav` over a slot set); GeoGebra tracks a tree path + field offset.
+  Remaining work, in priority order:
+  1. *N1* — adopt a structural caret position (tree path + field offset, with an
+     explicit empty placeholder) instead of a bare source index, or make the slot
+     set a faithful projection of GeoGebra's fields including empty ones.
+  2. *N2* — field-entry left/right (enter the first field, exit to the next),
+     including the integral field order: variable → integrand → upper → lower.
+  3. *N3* — up/down from each construct's declared up/down indices, moving to
+     offset 0 of the target field; add matrix row navigation (± columns).
+  4. *N4* — synthetic caret slots for empty fields so the caret can sit inside an
+     empty numerator / exponent / matrix cell.
+  5. *N5* — align tap-hysteresis and scroll padding with `MathFieldController`.
+
 ## Milestones (pre-release)
 
 - **m1** pure-Java engine (exact rationals/decimals, lexer, Pratt parser, functions).
