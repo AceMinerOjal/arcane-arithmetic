@@ -15,6 +15,11 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Graph PNG export now writes to the system `Pictures` library (API 29+); graph
   **Share** sends the rendered image via the app's `ExportProvider`.
 - `app_name` string resource and further string extraction.
+- Compute mode now marks every empty math field (fraction parts, radicands,
+  script slots, big-operator limits, matrix cells) with the placeholder box the
+  GeoGebra renderer draws, filled in the Catppuccin `overlay0` token. GeoGebra's
+  deliberately box-free cases (`log`, `ln`, `lg`, `exp`, and fenced/apply
+  arguments) are matched exactly, so `log(` stays clean.
 
 ### Changed
 - Graph sampling now runs on a background worker pool instead of the UI thread,

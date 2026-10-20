@@ -143,4 +143,69 @@ class LatexWriterTest {
         // At the end the marker sits just inside the fraction's closing brace.
         assertEquals("\\frac{1}{2" + M + "}", withCaret("1/2", 3));
     }
+
+    // ----------------------------------------------- empty-field boxes
+
+    /** The placeholder box the writer emits for an empty field. */
+    private static final String BOX =
+            "{\\bgcolor{#45475A}\\scalebox{1}[1.6]{\\phantom{g}}}";
+
+    @Test
+    void emptyRadicandGetsABox() {
+        assertEquals("\\sqrt{" + BOX + "}", displayLatex("sqrt("));
+    }
+
+    @Test
+    void emptyDenominatorGetsABox() {
+        assertEquals("\\frac{1}{" + BOX + "}", displayLatex("1/"));
+    }
+
+    @Test
+    void emptyScriptBaseAndIndexGetBoxes() {
+        assertEquals("{" + BOX + "}^{2}", displayLatex("^2"));
+        assertEquals("{x}_{" + BOX + "}", displayLatex("x_"));
+    }
+
+    @Test
+    void filledFieldsDoNotGetBoxes() {
+        assertEquals("\\frac{1}{2}", displayLatex("1/2"));
+        assertTrue(!displayLatex("sqrt(2)").contains(BOX), displayLatex("sqrt(2)"));
+    }
+
+    @Test
+    void logArgumentsStayInvisible() {
+        // GeoGebra deliberately shows no box for log/ln/exp arguments.
+        assertTrue(!displayLatex("log(").contains(BOX), displayLatex("log("));
+        assertTrue(!displayLatex("ln(").contains(BOX), displayLatex("ln("));
+    }
+
+    @Test
+    void caretInsideEmptyFieldSitsBeforeTheBox() {
+        // The zero-width marker is written before the box, so the caret lands at
+        // the field's left edge without shifting the box.
+        assertEquals("\\sqrt{" + M + BOX + "}", withCaret("sqrt(", 5));
+        assertEquals("\\frac{1}{" + M + BOX + "}", withCaret("1/", 2));
+    }
+
+    @Test
+    void emptyFieldStillHasExactlyOneMarker() {
+        for (String src : new String[] {"sqrt(", "1/", "x_", "^(", "root("}) {
+            for (int caret = 0; caret <= src.length(); caret++) {
+                String out = withCaret(src, caret);
+                assertEquals(1, countMarkers(out), src + "@" + caret + " -> " + out);
+                assertEquals(displayLatex(src), out.replace(M, ""), src + "@" + caret);
+            }
+        }
+    }
+
+    @Test
+    void placeholderColorIsConfigurable() {
+        int saved = LatexWriter.placeholderColor();
+        try {
+            LatexWriter.setPlaceholderColor(0xFF112233);
+            assertTrue(displayLatex("sqrt(").contains("#112233"), displayLatex("sqrt("));
+        } finally {
+            LatexWriter.setPlaceholderColor(saved);
+        }
+    }
 }

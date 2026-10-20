@@ -81,6 +81,92 @@ public final class LatexWriter {
      */
     private static final String MARKER = "\\jlmcursor{0}";
 
+    /**
+     * Highlight colour for an empty field, as a bare hex triplet. Mirrors
+     * GeoGebra's {@code TeXSerializer.placeholderColor} (0xE6E6EB) in shape but
+     * takes a Catppuccin token instead. Set once at start-up by the UI layer so
+     * the engine stays free of any Android import; the default is Catppuccin
+     * Mocha {@code surface1} (0x45475A).
+     */
+    private static volatile int placeholderColor = 0x45475A;
+
+    /** Vertical scale of the empty-field box; GeoGebra uses 1.6 for fields. */
+    private static final double FIELD_Y_SCALE = 1.6;
+
+    /** Names whose argument fields get no box, matching {@code TeXBuilder.getPlaceholder}. */
+    private static final java.util.Set<String> NO_PLACEHOLDER = java.util.Set.of(
+            "log", "ln", "lg", "logbase", "exp");
+
+    /**
+     * Sets the ARGB colour used to fill empty-field placeholder boxes. Called by
+     * the UI once the theme is known; the writer itself never imports Android.
+     */
+    public static void setPlaceholderColor(int argb) {
+        placeholderColor = argb & 0xFFFFFF;
+    }
+
+    /** The current placeholder colour as a bare hex triplet. */
+    static int placeholderColor() {
+        return placeholderColor;
+    }
+
+    /** A grey box of roughly x-height, the way GeoGebra marks an empty field. */
+    private static String placeholder() {
+        // Braced exactly like GeoGebra's TeXSerializer.PLACEHOLDER, so the colour
+        // and scale apply to the phantom alone in every nesting context.
+        return "{\\bgcolor{#" + String.format("%06X", placeholderColor)
+                + "}\\scalebox{1}[" + FIELD_Y_SCALE + "]{\\phantom{g}}}";
+    }
+
+    /** True when {@code n} is an empty field that should render as a box. */
+    private static boolean isEmptyField(MathNode n) {
+        if (n == null) {
+            return false;
+        }
+        if (n instanceof MathNode.Span s) {
+            return isEmptyField(s.body());
+        }
+        if (n instanceof MathNode.Atom a) {
+            return a.text() == null || a.text().isEmpty();
+        }
+        if (n instanceof MathNode.Row r) {
+            return r.items().isEmpty()
+                    || r.items().stream().allMatch(LatexWriter::isEmptyField);
+        }
+        return false;
+    }
+
+    /** The source span of a (possibly spanned) field, or {@code null}. */
+    private static int[] spanOf(MathNode n) {
+        if (n instanceof MathNode.Span s) {
+            return new int[] {s.start(), s.end()};
+        }
+        return null;
+    }
+
+    /**
+     * Emits {@code body}, substituting a visible placeholder box when the field
+     * is empty. {@code allowBox} is false for constructs whose empty arguments
+     * GeoGebra deliberately leaves invisible (log/ln arguments, etc.).
+     *
+     * <p>An empty field still carries the caret: the zero-width marker is written
+     * <em>before</em> the box so the caret sits at the field's left edge and the
+     * box's own box position is unaffected.
+     */
+    private static void writeField(MathNode body, StringBuilder b, int caret, boolean[] done,
+            boolean allowBox) {
+        if (allowBox && isEmptyField(body)) {
+            int[] span = spanOf(body);
+            if (caret >= 0 && !done[0] && span != null && caret >= span[0] && caret <= span[1]) {
+                b.append(MARKER);
+                done[0] = true;
+            }
+            b.append(placeholder());
+            return;
+        }
+        write(body, b, caret, done);
+    }
+
     /** Renders {@code node} as a LaTeX fragment with no caret marker. */
     public static String write(MathNode node) {
         StringBuilder b = new StringBuilder();
@@ -116,22 +202,22 @@ public final class LatexWriter {
             }
         } else if (n instanceof MathNode.Fraction f) {
             b.append("\\frac{");
-            write(f.num(), b, caret, done);
+            writeField(f.num(), b, caret, done, true);
             b.append("}{");
-            write(f.den(), b, caret, done);
+            writeField(f.den(), b, caret, done, true);
             b.append('}');
         } else if (n instanceof MathNode.Script s) {
             b.append('{');
-            write(s.base(), b, caret, done);
+            writeField(s.base(), b, caret, done, true);
             b.append('}');
             if (s.sub() != null) {
                 b.append("_{");
-                write(s.sub(), b, caret, done);
+                writeField(s.sub(), b, caret, done, true);
                 b.append('}');
             }
             if (s.sup() != null) {
                 b.append("^{");
-                write(s.sup(), b, caret, done);
+                writeField(s.sup(), b, caret, done, true);
                 b.append('}');
             }
         } else if (n instanceof MathNode.Radical rad) {
@@ -142,21 +228,24 @@ public final class LatexWriter {
                 write(rad.index(), b, caret, done);
                 b.append("]{");
             }
-            write(rad.body(), b, caret, done);
+            writeField(rad.body(), b, caret, done, true);
             b.append('}');
         } else if (n instanceof MathNode.BigOp op) {
             b.append(SYMBOL_LATEX.getOrDefault(op.op(), op.op()));
+            boolean box = !NO_PLACEHOLDER.contains(op.op());
             if (op.sub() != null) {
                 b.append("_{");
-                write(op.sub(), b, caret, done);
+                writeField(op.sub(), b, caret, done, box);
                 b.append('}');
             }
             if (op.sup() != null) {
                 b.append("^{");
-                write(op.sup(), b, caret, done);
+                writeField(op.sup(), b, caret, done, box);
                 b.append('}');
             }
         } else if (n instanceof MathNode.Fenced f) {
+            // Parenthesised groups and fences behave like GeoGebra's APPLY /
+            // single-cell arrays: their empty body stays invisible.
             b.append("\\left").append(delim(f.left())).append(' ');
             write(f.body(), b, caret, done);
             b.append(" \\right").append(delim(f.right()));
@@ -246,7 +335,7 @@ public final class LatexWriter {
                 if (j > 0) {
                     b.append(" & ");
                 }
-                write(row.get(j), b, caret, done);
+                writeField(row.get(j), b, caret, done, true);
             }
         }
         b.append("\\end{").append(env).append('}');

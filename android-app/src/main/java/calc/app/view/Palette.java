@@ -8,6 +8,8 @@ public final class Palette {
     public static final int base = Color.rgb(0x1E, 0x1E, 0x2E);
     public static final int mantle = Color.rgb(0x18, 0x18, 0x25);
     public static final int surface0 = Color.rgb(0x31, 0x32, 0x44);
+    public static final int surface1 = Color.rgb(0x45, 0x47, 0x5A);
+    public static final int overlay0 = Color.rgb(0x6C, 0x70, 0x86);
     public static final int text = Color.rgb(0xCD, 0xD6, 0xF4);
     public static final int subtext0 = Color.rgb(0xA6, 0xAD, 0xC8);
     public static final int subtext1 = Color.rgb(0xBA, 0xC2, 0xDE);
