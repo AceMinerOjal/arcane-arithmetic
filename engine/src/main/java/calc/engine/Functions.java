@@ -228,6 +228,28 @@ public final class Functions {
             }
             return new Rational(num.divide(factorialBI(k)), BigInteger.ONE);
         });
+        def("comb", 2, 2, (a, env) -> {
+            BigInteger n = integer(a[0]);
+            BigInteger r = integer(a[1]);
+            if (n.signum() < 0 || r.signum() < 0 || r.compareTo(n) > 0) {
+                throw new CalcException(CalcException.Kind.MATH, "Math ERROR");
+            }
+            BigInteger k = r.min(n.subtract(r));
+            BigInteger num = BigInteger.ONE;
+            for (BigInteger i = BigInteger.ZERO; i.compareTo(k) < 0; i = i.add(BigInteger.ONE)) {
+                num = num.multiply(n.subtract(i));
+            }
+            return new Rational(num.divide(factorialBI(k)), BigInteger.ONE);
+        });
+        def("perm", 2, 2, (a, env) -> {
+            BigInteger n = integer(a[0]);
+            BigInteger r = integer(a[1]);
+            if (n.signum() < 0 || r.signum() < 0 || r.compareTo(n) > 0) {
+                throw new CalcException(CalcException.Kind.MATH, "Math ERROR");
+            }
+            BigInteger denom = factorialBI(n.subtract(r));
+            return new Rational(factorialBI(n).divide(denom), BigInteger.ONE);
+        });
 
         def("gcd", 2, Integer.MAX_VALUE, (a, env) -> {
             BigInteger g = BigInteger.ZERO;
@@ -246,6 +268,18 @@ public final class Functions {
                 l = l.divide(l.gcd(v)).multiply(v);
             }
             return new Rational(l, BigInteger.ONE);
+        });
+        def("mod", 2, 2, (a, env) -> {
+            BigInteger n = integer(a[0]);
+            BigInteger m = integer(a[1]);
+            if (m.signum() == 0) {
+                throw new CalcException(CalcException.Kind.MATH, "Math ERROR");
+            }
+            BigInteger r = n.remainder(m);
+            if (r.signum() < 0) {
+                r = r.add(m);
+            }
+            return new Rational(r, BigInteger.ONE);
         });
 
         def("int", 1, 1, (a, env) -> integralPart(d(a[0]), false));

@@ -31,6 +31,18 @@ class FunctionsTest {
     }
 
     @Test
+    void combinatoricsAndModAliases() {
+        assertEquals(10.0, Engine.calculate("comb(5,2)", env()).toDecimal(), TOL);
+        assertEquals(20.0, Engine.calculate("perm(5,2)", env()).toDecimal(), TOL);
+        assertEquals(2_598_960.0, Engine.calculate("comb(52,5)", env()).toDecimal(), TOL);
+        // mod uses the mathematical (non-negative) remainder.
+        assertEquals(1.0, Engine.calculate("mod(7,3)", env()).toDecimal(), TOL);
+        assertEquals(2.0, Engine.calculate("mod(-7,3)", env()).toDecimal(), TOL);
+        org.junit.jupiter.api.Assertions.assertThrows(CalcException.class,
+                () -> Engine.calculate("mod(7,0)", env()));
+    }
+
+    @Test
     void numericHelpers() {
         assertEquals(-2.0, Engine.calculate("int(-2.5)", env()).toDecimal(), TOL);
         assertEquals(-3.0, Engine.calculate("intg(-2.5)", env()).toDecimal(), TOL);
