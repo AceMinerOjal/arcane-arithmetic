@@ -5,6 +5,9 @@ import calc.app.data.AppSettings;
 
 import android.app.AlertDialog;
 import android.content.DialogInterface;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
 import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Typeface;
@@ -12,6 +15,7 @@ import android.os.Bundle;
 import android.text.InputType;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.HapticFeedbackConstants;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
@@ -106,6 +110,15 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
         statusLine = findViewById(R.id.status_line);
         exprLine.setTextColor(Palette.subtext1);
         exprLine.setTextSizeSp(20f);
+        exprLine.setOnLongClickListener(v -> {
+            String s2 = expr.toString();
+            if (!s2.isEmpty()) {
+                ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                cm.setPrimaryClip(ClipData.newPlainText("expression", s2));
+                hintLine.setText("Copied");
+            }
+            return true;
+        });
         exprLine.setOnCaretMoved(pos -> {
             cursor = pos;
             showResult = false;
@@ -198,6 +211,7 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
 
     @Override
     public void onClick(View v) {
+        v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
         String tag = (String) v.getTag();
         if (tag == null) {
             return;
