@@ -144,6 +144,19 @@ class DisplayToMathTest {
                 "the differential follows the limits: " + latex);
     }
 
+    @Test
+    void derivativeRendersAsFractionWithOptionalEvaluationBar() {
+        // User choice: d/dx in fraction form, matching GeoGebra's \frac{d}{dvar}.
+        assertEquals("\\frac{d}{dx}{x}^{2}", calc.math.LatexWriter.write(
+                DisplayToMath.convert(DisplayBuilder.build("deriv(x^2,x)"))));
+        // The 3-arg form adds \left.\right|_{var=point}.
+        assertEquals("\\frac{d}{dx}{x}^{2}\\left.\\right|{}_{x=2}", calc.math.LatexWriter.write(
+                DisplayToMath.convert(DisplayBuilder.build("deriv(x^2,x,2)"))));
+        // The numerator/denominator wrap the variable, even for function bodies.
+        assertEquals("\\frac{d}{dx}\\sin\\left( x \\right)", calc.math.LatexWriter.write(
+                DisplayToMath.convert(DisplayBuilder.build("deriv(sin(x),x)"))));
+    }
+
     private static MathNode.BigOp firstBigOp(MathNode n) {
         if (n instanceof MathNode.BigOp b) {
             return b;

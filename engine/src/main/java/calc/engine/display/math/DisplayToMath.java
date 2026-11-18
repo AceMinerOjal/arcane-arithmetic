@@ -83,6 +83,7 @@ public final class DisplayToMath {
             List<DisplayNode> args = b.args();
             boolean integ = "integral".equals(b.name());
             boolean fold = "sum".equals(b.name()) || "prod".equals(b.name());
+            boolean deriv = "deriv".equals(b.name());
             // GeoGebra stacks integral limits over/under the sign; sums and
             // products stack too, but only in display style (which we always use).
             boolean limits = integ || fold;
@@ -109,6 +110,30 @@ public final class DisplayToMath {
                             MathNode.Atom.of("=", MathNode.Kind.REL),
                             convert(args.get(2))));
                 }
+            } else if (deriv) {
+                // derivative rendered as \frac{d}{dvar}expr
+                if (args.isEmpty()) {
+                    return new MathNode.Span(new MathNode.Atom("d/dx", MathNode.Kind.OP, "rm"), b.start(), b.end());
+                }
+                MathNode var = args.size() >= 2 ? convert(args.get(1)) : MathNode.Atom.of("x", MathNode.Kind.IDENT);
+                MathNode num = new MathNode.Row(List.of(MathNode.Atom.of("d", MathNode.Kind.IDENT)));
+                MathNode den = new MathNode.Row(List.of(MathNode.Atom.of("d", MathNode.Kind.IDENT), var));
+                MathNode frac = new MathNode.Fraction(num, den);
+                MathNode expr = convert(args.get(0));
+                MathNode body;
+                if (args.size() >= 3) {
+                    // add evaluation bar |_{var=point}
+                    MathNode evalSub = new MathNode.Row(List.of(var,
+                            MathNode.Atom.of("=", MathNode.Kind.REL),
+                            convert(args.get(2))));
+                    MathNode evalBar = new MathNode.Row(List.of(
+                            MathNode.Atom.of("\\left.\\right|", MathNode.Kind.RAW),
+                            new MathNode.Script(null, evalSub, null)));
+                    body = new MathNode.Row(List.of(frac, expr, evalBar));
+                } else {
+                    body = new MathNode.Row(List.of(frac, expr));
+                }
+                return new MathNode.Span(body, b.start(), b.end());
             } else if (args.size() >= 4) {
                 sub = convert(args.get(2));
                 sup = convert(args.get(3));
