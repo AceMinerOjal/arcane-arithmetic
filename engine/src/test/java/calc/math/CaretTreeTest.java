@@ -63,6 +63,20 @@ class CaretTreeTest {
     }
 
     @Test
+    void piIsOneCaretElement() {
+        CaretTree t = tree("pi");
+        // The caret steps over the whole symbol in one press, like GeoGebra;
+        // there is no phantom stop between the "p" and the "i".
+        assertEquals(2, walk(t, t.home(), "R", 1));
+        assertEquals(EDGE, walk(t, t.home(), "R", 2));
+        assertEquals(0, walk(t, t.end(), "L", 1));
+
+        CaretTree two = tree("2pi");
+        assertEquals(1, walk(two, two.home(), "R", 1));
+        assertEquals(3, walk(two, two.home(), "R", 2), "pi is crossed as one element");
+    }
+
+    @Test
     void leftCrossesBackOverThePrefix() {
         CaretTree t = tree("sqrt(9)");
         FieldPos atEnd = t.end();

@@ -228,7 +228,7 @@ public final class DisplayBuilder {
                     if (peek().kind() == Kind.LPAREN) {
                         return functionCall(t);
                     }
-                    return new DisplayNode.Text(t.text(), t.start());
+                    return constant(t);
                 }
                 case LPAREN -> {
                     Tok lp = next();
@@ -260,6 +260,22 @@ public final class DisplayBuilder {
             return new DisplayNode.Sci(
                     new DisplayNode.Text(mantissa, t.start()),
                     new DisplayNode.Text(exp, t.start() + e + 1));
+        }
+
+        /**
+         * A bare identifier. Named constants ({@code pi}/{@code π}) display as
+         * their glyph and are caret-atomic; everything else is plain text.
+         */
+        private DisplayNode constant(Tok t) {
+            String name = t.text();
+            String glyph = switch (name.toLowerCase(java.util.Locale.ROOT)) {
+                case "pi", "\u03c0" -> "\u03c0";
+                default -> null;
+            };
+            if (glyph != null) {
+                return new DisplayNode.Const(glyph, name, t.start());
+            }
+            return new DisplayNode.Text(name, t.start());
         }
 
         private DisplayNode functionCall(Tok name) {

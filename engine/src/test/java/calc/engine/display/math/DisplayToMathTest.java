@@ -1,5 +1,6 @@
 package calc.engine.display.math;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
@@ -101,12 +102,33 @@ class DisplayToMathTest {
 
     @Test
     void summationShowsVariableAndStartLikeGeoGebra() {
-        MathNode.BigOp op = firstBigOp(DisplayToMath.convert(DisplayBuilder.build("sum(k,k,1,5)")));
+        MathNode m = DisplayToMath.convert(DisplayBuilder.build("sum(k,k,1,5)"));
+        MathNode.BigOp op = firstBigOp(m);
         assertTrue(op.limits(), "sum limits stack");
         // The subscript reads "k=1", not just "1".
-        assertTrue(contains(op.sub(), MathNode.Atom.class), "subscript carries the variable");
         String sub = calc.math.LatexWriter.write(op.sub());
         assertTrue(sub.contains("="), "subscript should read var=from, got: " + sub);
+        // The full emission is \sum_{k=1}^{5} k, which retex stacks in display
+        // style because \sum is a SCRIPT_NORMAL big operator.
+        assertEquals("\\sum_{k=1}^{5}k", calc.math.LatexWriter.write(m));
+    }
+
+    @Test
+    void productUsesTheDedicatedProductOperator() {
+        MathNode m = DisplayToMath.convert(DisplayBuilder.build("prod(k,k,1,4)"));
+        assertEquals("\\prod_{k=1}^{4}k", calc.math.LatexWriter.write(m));
+    }
+
+    @Test
+    void piRendersAsTheSymbolNotTheLetters() {
+        assertEquals("\\pi", calc.math.LatexWriter.write(DisplayToMath.convert(
+                DisplayBuilder.build("pi"))));
+        assertEquals("2\\pi", calc.math.LatexWriter.write(DisplayToMath.convert(
+                DisplayBuilder.build("2pi"))));
+        assertTrue(calc.math.LatexWriter.write(DisplayToMath.convert(
+                DisplayBuilder.build("sin(pi)"))).contains("\\pi"));
+        // The source text is still the parsable "pi".
+        assertEquals("2pi", DisplayBuilder.build("2pi").toLinearString());
     }
 
     @Test

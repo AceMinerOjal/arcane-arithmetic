@@ -33,6 +33,24 @@ public sealed interface DisplayNode {
     }
 
     /**
+     * A named constant such as {@code pi}. Displays as its glyph ({@code π}) but
+     * linearises back to the parsable name and is a <em>single caret atom</em>:
+     * the source span is the name's, yet the caret steps over the whole symbol in
+     * one press, the way GeoGebra treats {@code π} as one element of the formula.
+     */
+    record Const(String glyph, String name, int start) implements DisplayNode {
+        @Override
+        public int end() {
+            return start + name.length();
+        }
+
+        @Override
+        public String toLinearString() {
+            return name;
+        }
+    }
+
+    /**
      * A function name such as {@code sin}, {@code log} or {@code cbrt}. Renders
      * as upright literal text exactly like {@link Text}, but is a <em>single
      * caret atom</em>: the caret steps over the whole name-and-parenthesis in one

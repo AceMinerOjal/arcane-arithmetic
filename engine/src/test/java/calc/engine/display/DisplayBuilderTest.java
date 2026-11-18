@@ -25,6 +25,17 @@ class DisplayBuilderTest {
     }
 
     @Test
+    void piIsAConstantNode() {
+        DisplayNode n = DisplayBuilder.build("pi");
+        DisplayNode.Const c = assertInstanceOf(DisplayNode.Const.class, n);
+        assertEquals("\u03c0", c.glyph());
+        assertEquals("pi", c.name());
+        assertEquals("pi", n.toLinearString(), "linearises back to the parsable name");
+        assertEquals(0, n.start());
+        assertEquals(2, n.end(), "the span covers both source characters");
+    }
+
+    @Test
     void fraction() {
         DisplayNode n = DisplayBuilder.build("1/2");
         DisplayNode.Frac f = assertInstanceOf(DisplayNode.Frac.class, n);

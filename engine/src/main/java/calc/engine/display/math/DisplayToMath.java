@@ -24,6 +24,12 @@ public final class DisplayToMath {
         if (node instanceof DisplayNode.Text t) {
             return new MathNode.Span(textNode(t), t.start(), t.end());
         }
+        if (node instanceof DisplayNode.Const c) {
+            // One symbol atom across the whole name span, so the glyph renders as
+            // π while the caret still steps over the two source characters once.
+            return new MathNode.Span(
+                    MathNode.Atom.of(c.glyph(), MathNode.Kind.SYMBOL), c.start(), c.end());
+        }
         if (node instanceof DisplayNode.Fn f) {
             // One upright atom spanned across the whole name, so it stays a single
             // element both for layout and for the caret.
@@ -161,6 +167,13 @@ public final class DisplayToMath {
                 parts.add(new MathNode.Span(
                         MathNode.Atom.of(txt.substring(i, j), MathNode.Kind.NUM), base + i, base + j));
                 i = j;
+            } else if (isSymbolChar(c)) {
+                // A Greek letter or other symbol glyph is one atom mapped to its
+                // macro (\pi, \theta, ...), not a run of italic letters.
+                parts.add(new MathNode.Span(
+                        MathNode.Atom.of(String.valueOf(c), MathNode.Kind.SYMBOL),
+                        base + i, base + i + 1));
+                i++;
             } else if (Character.isLetter(c)) {
                 int j = i;
                 while (j < txt.length() && Character.isLetter(txt.charAt(j))) {
@@ -188,5 +201,13 @@ public final class DisplayToMath {
     private static boolean isRel(char c) {
         return c == '=' || c == '<' || c == '>' || c == '\u2260' || c == '\u2264'
                 || c == '\u2265' || c == '\u2248';
+    }
+
+    /** True for glyphs the LaTeX writer maps to a symbol macro (Greek, operators). */
+    private static boolean isSymbolChar(char c) {
+        return (c >= '\u0370' && c <= '\u03ff')   // Greek
+                || (c >= '\u2200' && c <= '\u22ff') // math operators (\infty, \in, ...)
+                || c == '\u221e' || c == '\u2202' || c == '\u2211' || c == '\u220f'
+                || c == '\u222b';
     }
 }
