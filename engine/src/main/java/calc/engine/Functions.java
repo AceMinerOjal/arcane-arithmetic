@@ -275,9 +275,10 @@ public final class Functions {
             if (m.signum() == 0) {
                 throw new CalcException(CalcException.Kind.MATH, "Math ERROR");
             }
-            BigInteger r = n.remainder(m);
+            BigInteger div = m.abs();
+            BigInteger r = n.remainder(div);
             if (r.signum() < 0) {
-                r = r.add(m);
+                r = r.add(div);
             }
             return new Rational(r, BigInteger.ONE);
         });
@@ -356,7 +357,7 @@ public final class Functions {
         def("sum", 4, 4, special);
         def("prod", 4, 4, special);
         def("integral", 4, 4, special);
-        def("deriv", 3, 3, special);
+        def("deriv", 2, 3, special);
         def("solve", 3, 3, special);
     }
 }

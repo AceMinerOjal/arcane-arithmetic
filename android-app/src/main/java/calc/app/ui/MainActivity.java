@@ -547,7 +547,6 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
                 expr.append(replayStash);
                 pendingEnd = true;
                 showResult = false;
-                lastResult = null;
                 refresh();
                 return;
             }
@@ -559,7 +558,6 @@ public class MainActivity extends BaseActivity implements View.OnClickListener {
         expr.append(es.get(replayIndex).expr());
         pendingEnd = true;
         showResult = false;
-        lastResult = null;
         refresh();
     }
 

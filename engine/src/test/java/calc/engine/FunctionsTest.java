@@ -38,6 +38,8 @@ class FunctionsTest {
         // mod uses the mathematical (non-negative) remainder.
         assertEquals(1.0, Engine.calculate("mod(7,3)", env()).toDecimal(), TOL);
         assertEquals(2.0, Engine.calculate("mod(-7,3)", env()).toDecimal(), TOL);
+        assertEquals(1.0, Engine.calculate("mod(7,-3)", env()).toDecimal(), TOL);
+        assertEquals(2.0, Engine.calculate("mod(-7,-3)", env()).toDecimal(), TOL);
         org.junit.jupiter.api.Assertions.assertThrows(CalcException.class,
                 () -> Engine.calculate("mod(7,0)", env()));
     }

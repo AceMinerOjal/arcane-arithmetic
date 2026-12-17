@@ -285,6 +285,8 @@ public class GraphActivity extends BaseActivity {
 
     @Override
     protected void onDestroy() {
+        ui.removeCallbacks(recompileTask);
+        ui.removeCallbacksAndMessages(null);
         analysisPool.shutdownNow();
         super.onDestroy();
     }

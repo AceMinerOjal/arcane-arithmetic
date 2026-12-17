@@ -3,6 +3,7 @@ package calc.engine;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SpecialFormsTest {
 
@@ -66,6 +67,7 @@ class SpecialFormsTest {
     void derivativeCentralDifference() {
         assertEquals(6.0, Engine.calculate("deriv(x^2,x,3)", env()).toDecimal(), 1e-6);
         assertEquals(2.0, Engine.calculate("deriv(2x+1,x,5)", env()).toDecimal(), 1e-6);
+        assertTrue(calc.engine.Functions.isFunction("deriv"));
     }
 
     @Test

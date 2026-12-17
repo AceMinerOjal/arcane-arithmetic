@@ -92,20 +92,31 @@ public final class SpecialForms {
     }
 
     private static Number derivative(List<Node> args, Environment env) {
-        if (args.size() != 3) {
+        if (args.size() != 2 && args.size() != 3) {
             throw new CalcException(CalcException.Kind.ARGUMENT, "Argument ERROR");
         }
         String var = varName(args.get(1));
-        double x = args.get(2).eval(env).toDecimal();
         Fn f = binder(env, var, args.get(0));
-        double h = 1e-5 * (1.0 + Math.abs(x));
+
+        // A derivative with only expr,var is a display/symbolic form and has
+        // no unique numerical result. A 3-arg derivative evaluates at point.
+        if (args.size() == 2) {
+            throw new CalcException(CalcException.Kind.ARGUMENT,
+                    "Argument ERROR: derivative needs a point");
+        }
+
+        double x = args.get(2).eval(env).toDecimal();
+        double h = Math.max(1e-7 * (1.0 + Math.abs(x)), 1e-7);
         double d1 = (f.at(x + h) - f.at(x - h)) / (2 * h);
         double h2 = h / 2;
         double d2 = (f.at(x + h2) - f.at(x - h2)) / (2 * h2);
         double richardson = (4 * d2 - d1) / 3.0;
-        double clean = new java.math.BigDecimal(richardson)
-                .round(new java.math.MathContext(10)).doubleValue();
-        return Numbers.checked(clean);
+        if (!Double.isFinite(richardson)) {
+            throw new CalcException(CalcException.Kind.MATH, "Math ERROR");
+        }
+        java.math.BigDecimal clean = new java.math.BigDecimal(Double.toString(richardson))
+                .round(new java.math.MathContext(10));
+        return Numbers.checked(clean.doubleValue());
     }
 
     private static Number solve(List<Node> args, Environment env) {

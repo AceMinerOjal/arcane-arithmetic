@@ -26,6 +26,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -409,24 +410,32 @@ public class GraphView extends View {
         for (int k = 0; k < taskCount; k++) {
             final Tile tile = tiles.get(k);
             final int idx = k;
-            pool.execute(() -> {
-                // A newer generation (pinch/pan) may have superseded this one
-                // before the pool got to it; skip the work so the latest sample
-                // is not stuck behind stale tiles. Its result would be discarded.
-                if (gen != sampleGen) {
-                    return;
-                }
-                pieces[idx] = sampleTile(tile, win, w, h, base, depth, unit, envSnapshot);
-                if (done.incrementAndGet() == taskCount) {
-                    List<Cache> result =
-                            assemble(Arrays.asList(pieces), snap, win, w, h, needTrace, base);
-                    uiHandler.post(() -> {
-                        if (gen == sampleGen) {
-                            setPublished(snap, result, needTrace);
+            try {
+                pool.execute(() -> {
+                    // A newer generation (pinch/pan) supersedes this one before
+                    // the pool gets to it: skip stale work and never publish it.
+                    if (gen != sampleGen) {
+                        return;
+                    }
+                    pieces[idx] = sampleTile(tile, win, w, h, base, depth, unit, envSnapshot);
+                    if (done.incrementAndGet() == taskCount) {
+                        if (gen != sampleGen) {
+                            return;
                         }
-                    });
-                }
-            });
+                        List<Cache> result =
+                                assemble(Arrays.asList(pieces), snap, win, w, h, needTrace, base);
+                        uiHandler.post(() -> {
+                            if (gen == sampleGen) {
+                                setPublished(snap, result, needTrace);
+                            }
+                        });
+                    }
+                });
+            } catch (RejectedExecutionException | NullPointerException e) {
+                // Pool can be shut down during detach; merely discard this generation.
+                sampleGen++;
+                break;
+            }
         }
     }
 
