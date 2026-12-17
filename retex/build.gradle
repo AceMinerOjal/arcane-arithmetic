@@ -25,7 +25,7 @@ android {
 
 dependencies {
     // Annotation-only libraries used by the vendored GeoGebra/JLaTeXMath sources.
-    compileOnly 'org.jspecify:jspecify:1.0.0'
+    compileOnly 'org.jspecify:jspecify:1.0.1'
     compileOnly 'com.google.j2objc:j2objc-annotations:3.0.0'
     compileOnly 'com.github.spotbugs:spotbugs-annotations:4.10.2'
 }
